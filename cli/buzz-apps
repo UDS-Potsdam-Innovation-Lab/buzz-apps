@@ -1,0 +1,171 @@
+#!/usr/bin/env bash
+# buzz-apps — Builderlab-Apps-Ersatz auf Coolify (apps.uds.university).
+# Plan: ~/.buzz/PLANS/COOLIFY_APPS_PLUGIN.md
+#
+#   buzz-apps create <slug> [static|node]   Coolify-App anlegen (einmal pro App)
+#   buzz-apps deploy <slug> <dir>           Ordner veröffentlichen und ausrollen
+#   buzz-apps status <slug>                 Zustand und URL
+#   buzz-apps list                          alle Apps
+#   buzz-apps logs <slug>                   letztes Deployment-Log (Ende)
+#   buzz-apps check                         Token, API und Projekt prüfen
+#
+# static: <dir> enthält index.html (oder dist/…, dann dist/ angeben).
+# node:   <dir> enthält package.json mit "start"; Port 3000.
+# Ausgabe ist JSON auf stdout; Fehler auf stderr, Exit != 0.
+set -euo pipefail
+
+REPO_SLUG="UDS-Potsdam-Innovation-Lab/buzz-apps"
+REPO_SSH="git@github.com:${REPO_SLUG}.git"
+CHECKOUT="${BUZZ_APPS_CHECKOUT:-$HOME/.buzz/REPOS/buzz-apps}"
+API="https://apps.uds.university/api/v1"
+PROJECT_UUID="3hmvxyrxtugpab1heqmcdayf"     # Coolify-Projekt "Buzz Apps" (nicht "Buzz" = Relay/Gateway)
+ENV_NAME="production"
+SERVER_UUID="vc8wgg0wsc4o80cwkcco4ck8"      # UDS Localhost
+DEPLOY_KEY_UUID="r28m0nq4f4srmddrtpyvcksw"  # buzz-apps-deploy-key
+DESTINATION_UUID="hcgowcs00ww00wk88sgowko4" # Netz "coolify" auf UDS Localhost
+DOMAIN_SUFFIX="uds.university"
+
+die() { echo "{\"error\":\"$1\"}" >&2; exit "${2:-1}"; }
+
+# shellcheck disable=SC1090
+. "$HOME/.config/oeros/coolify.env" 2>/dev/null || die "Coolify-Token fehlt (~/.config/oeros/coolify.env)" 3
+[ -n "${COOLIFY_TOKEN:-}" ] || die "COOLIFY_TOKEN leer" 3
+
+api() { # method path [json]
+  local m=$1 p=$2
+  if [ $# -ge 3 ]; then
+    curl -sS -m 60 -X "$m" -H "Authorization: Bearer $COOLIFY_TOKEN" -H "Content-Type: application/json" --data "$3" "$API$p"
+  else
+    curl -sS -m 60 -X "$m" -H "Authorization: Bearer $COOLIFY_TOKEN" "$API$p"
+  fi
+}
+
+valid_slug() { [[ $1 =~ ^[a-z][a-z0-9-]{1,38}[a-z0-9]$ ]] || die "slug: a-z, 0-9, '-', 3-40 Zeichen"; }
+app_name() { echo "buzz-app-$1"; }
+app_url() { echo "https://app-$1.${DOMAIN_SUFFIX}"; }
+
+find_uuid() { # slug -> uuid or empty
+  api GET /applications | jq -r --arg n "$(app_name "$1")" '.[] | select(.name==$n) | .uuid' | head -1
+}
+
+ensure_checkout() {
+  if [ ! -d "$CHECKOUT/.git" ]; then
+    git clone -q "https://github.com/${REPO_SLUG}.git" "$CHECKOUT"
+  fi
+  git -C "$CHECKOUT" fetch -q origin 2>/dev/null || true
+  if git -C "$CHECKOUT" rev-parse -q --verify origin/main >/dev/null; then
+    git -C "$CHECKOUT" checkout -q -B main origin/main
+  else
+    git -C "$CHECKOUT" checkout -q -B main
+  fi
+}
+
+cmd_create() {
+  local slug=$1 runtime=${2:-static}
+  valid_slug "$slug"
+  [ -z "$(find_uuid "$slug")" ] || die "App $slug existiert schon"
+  ensure_checkout
+  # Platzhalter, damit der Build-Ordner existiert
+  mkdir -p "$CHECKOUT/apps/$slug"
+  if [ ! -e "$CHECKOUT/apps/$slug/.buzz-app.json" ]; then
+    jq -n --arg s "$slug" --arg r "$runtime" '{slug:$s,runtime:$r}' > "$CHECKOUT/apps/$slug/.buzz-app.json"
+    [ "$runtime" = static ] && [ ! -e "$CHECKOUT/apps/$slug/index.html" ] && \
+      printf '<!doctype html><meta charset="utf-8"><title>%s</title><p>%s wird gerade gebaut.</p>\n' "$slug" "$slug" > "$CHECKOUT/apps/$slug/index.html"
+    git -C "$CHECKOUT" add "apps/$slug"
+    git -C "$CHECKOUT" commit -q -m "apps/$slug: anlegen"
+    git -C "$CHECKOUT" push -q origin main
+  fi
+  local body
+  if [ "$runtime" = static ]; then
+    body=$(jq -n --arg p "$PROJECT_UUID" --arg s "$SERVER_UUID" --arg dst "$DESTINATION_UUID" --arg e "$ENV_NAME" --arg k "$DEPLOY_KEY_UUID" \
+      --arg repo "$REPO_SSH" --arg n "$(app_name "$slug")" --arg d "$(app_url "$slug")" --arg b "/apps/$slug" \
+      '{project_uuid:$p,server_uuid:$s,destination_uuid:$dst,environment_name:$e,private_key_uuid:$k,git_repository:$repo,git_branch:"main",
+        name:$n,domains:$d,base_directory:$b,build_pack:"static",is_static:true,publish_directory:"/",ports_exposes:"80",
+        instant_deploy:false}')
+  elif [ "$runtime" = node ]; then
+    body=$(jq -n --arg p "$PROJECT_UUID" --arg s "$SERVER_UUID" --arg dst "$DESTINATION_UUID" --arg e "$ENV_NAME" --arg k "$DEPLOY_KEY_UUID" \
+      --arg repo "$REPO_SSH" --arg n "$(app_name "$slug")" --arg d "$(app_url "$slug")" --arg b "/apps/$slug" \
+      '{project_uuid:$p,server_uuid:$s,destination_uuid:$dst,environment_name:$e,private_key_uuid:$k,git_repository:$repo,git_branch:"main",
+        name:$n,domains:$d,base_directory:$b,build_pack:"nixpacks",ports_exposes:"3000",instant_deploy:false}')
+  else
+    die "runtime: static oder node"
+  fi
+  local out; out=$(api POST /applications/private-deploy-key "$body")
+  local uuid; uuid=$(jq -r '.uuid // empty' <<<"$out")
+  [ -n "$uuid" ] || { echo "$out" >&2; die "Coolify hat die App nicht angelegt"; }
+  jq -n --arg s "$slug" --arg u "$uuid" --arg url "$(app_url "$slug")" --arg r "$runtime" \
+    '{slug:$s,app_uuid:$u,url:$url,runtime:$r,next:"buzz-apps deploy \($s) <ordner>"}'
+}
+
+wait_deploy() { # deployment_uuid
+  local d=$1 st i
+  for i in $(seq 1 120); do
+    st=$(api GET "/deployments/$d" | jq -r '.status // "unknown"')
+    case "$st" in
+      finished) echo finished; return 0 ;;
+      failed|cancelled*|error) echo "$st"; return 1 ;;
+    esac
+    sleep 5
+  done
+  echo timeout; return 1
+}
+
+cmd_deploy() {
+  local slug=$1 src=$2
+  valid_slug "$slug"
+  [ -d "$src" ] || die "Ordner $src fehlt"
+  local uuid; uuid=$(find_uuid "$slug"); [ -n "$uuid" ] || die "App $slug unbekannt; erst create"
+  ensure_checkout
+  local dst="$CHECKOUT/apps/$slug"
+  local meta; meta=$(cat "$dst/.buzz-app.json" 2>/dev/null || echo '{}')
+  rsync -a --delete --exclude .git --exclude node_modules "$src"/ "$dst"/
+  echo "$meta" > "$dst/.buzz-app.json"
+  git -C "$CHECKOUT" add -A "apps/$slug"
+  if ! git -C "$CHECKOUT" diff --cached --quiet; then
+    git -C "$CHECKOUT" commit -q -m "apps/$slug: deploy"
+    git -C "$CHECKOUT" push -q origin main
+  fi
+  local commit; commit=$(git -C "$CHECKOUT" rev-parse --short HEAD)
+  local out; out=$(api POST "/deploy?uuid=$uuid&force=false" "{}")
+  local dep; dep=$(jq -r '.deployments[0].deployment_uuid // empty' <<<"$out")
+  [ -n "$dep" ] || { echo "$out" >&2; die "Deploy nicht gestartet"; }
+  local result rc=0; result=$(wait_deploy "$dep") || rc=1
+  local http; http=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$(app_url "$slug")" || echo 000)
+  jq -n --arg s "$slug" --arg c "$commit" --arg d "$dep" --arg r "$result" --arg url "$(app_url "$slug")" --arg h "$http" \
+    '{slug:$s,commit:$c,deployment_uuid:$d,result:$r,url:$url,http_status:($h|tonumber)}'
+  return $rc
+}
+
+cmd_status() {
+  local uuid; uuid=$(find_uuid "$1"); [ -n "$uuid" ] || die "App $1 unbekannt"
+  api GET "/applications/$uuid" | jq --arg s "$1" '{slug:$s,app_uuid:.uuid,url:.fqdn,status:.status,build_pack:.build_pack,last_online_at:.last_online_at}'
+}
+
+cmd_list() {
+  api GET /applications | jq '[.[] | select(.name|startswith("buzz-app-")) | {slug:(.name|ltrimstr("buzz-app-")),app_uuid:.uuid,url:.fqdn,status:.status,build_pack:.build_pack,last_online_at:.last_online_at,updated_at:.updated_at}]'
+}
+
+cmd_logs() {
+  local uuid; uuid=$(find_uuid "$1"); [ -n "$uuid" ] || die "App $1 unbekannt"
+  local dep; dep=$(api GET "/deployments/applications/$uuid?take=1" | jq -r '(.deployments // .)[0].deployment_uuid // empty')
+  [ -n "$dep" ] || die "kein Deployment"
+  api GET "/deployments/$dep" | jq -r '.logs' | jq -r '.[]? | select(.hidden != true) | .output' 2>/dev/null | tail -40
+}
+
+cmd_check() {
+  local v; v=$(api GET /version 2>/dev/null) || die "Coolify-API nicht erreichbar"
+  local p; p=$(api GET "/projects/$PROJECT_UUID" | jq -r '.name // empty')
+  [ -n "$p" ] || die "Projekt $PROJECT_UUID nicht lesbar (Token-Rechte?)"
+  jq -n --arg v "$v" --arg p "$p" --arg api "$API" --arg d "app-<slug>.$DOMAIN_SUFFIX" --arg r "$REPO_SLUG" \
+    '{ok:true,coolify_version:$v,api:$api,project:$p,repo:$r,domain:$d}'
+}
+
+case "${1:-}" in
+  create) shift; [ $# -ge 1 ] || die "create <slug> [static|node]"; cmd_create "$@" ;;
+  deploy) shift; [ $# -eq 2 ] || die "deploy <slug> <ordner>"; cmd_deploy "$@" ;;
+  status) shift; [ $# -eq 1 ] || die "status <slug>"; cmd_status "$1" ;;
+  list)   cmd_list ;;
+  logs)   shift; [ $# -eq 1 ] || die "logs <slug>"; cmd_logs "$1" ;;
+  check)  cmd_check ;;
+  *) sed -n '2,15p' "$0"; exit 1 ;;
+esac
