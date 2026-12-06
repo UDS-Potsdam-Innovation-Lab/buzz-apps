@@ -1,0 +1,9 @@
+{
+  "id": "uds.coolify-apps",
+  "name": "UDS Apps (Coolify)",
+  "apiVersion": 1,
+  "description": "Web-Apps von Agents auf Coolify (apps.uds.university) anlegen, ausrollen und neben dem Chat öffnen. Ersatz für Builderlab Apps.",
+  "host": {
+    "processes": [{ "id": "buzz-apps", "program": "/home/uds2027/.buzz/bin/buzz-apps" }]
+  }
+}
