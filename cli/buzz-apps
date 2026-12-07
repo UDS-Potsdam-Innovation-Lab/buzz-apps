@@ -7,6 +7,7 @@
 #   buzz-apps status <slug>                 Zustand und URL
 #   buzz-apps list                          alle Apps
 #   buzz-apps logs <slug>                   letztes Deployment-Log (Ende)
+#   buzz-apps visibility <slug> private|public  Anmeldung über den Pförtner an/aus
 #   buzz-apps check                         Token, API und Projekt prüfen
 #
 # static: <dir> enthält index.html (oder dist/…, dann dist/ angeben).
@@ -170,6 +171,31 @@ cmd_logs() {
   api GET "/deployments/$dep" | jq -r '.logs' | jq -r '.[]? | select(.hidden != true) | .output' 2>/dev/null | tail -40
 }
 
+PF_APP_NAME="${BUZZ_APPS_PFOERTNER:-buzz-pfoertner}"   # Coolify-App des Pförtners (services/pfoertner)
+cmd_visibility() {
+  local slug=$1 mode=$2
+  valid_slug "$slug"
+  case "$mode" in private|public) ;; *) die "visibility <slug> private|public" ;; esac
+  local uuid; uuid=$(find_uuid "$slug"); [ -n "$uuid" ] || die "App $slug unbekannt"
+  local pf; pf=$(api GET /applications | jq -r --arg n "$PF_APP_NAME" '.[] | select(.name==$n) | .uuid' | one_uuid "Pförtner '$PF_APP_NAME'")
+  local labels; labels=$(api GET "/applications/$uuid" | jq -r '.custom_labels // ""' | base64 -d)
+  # alte Pförtner-Zeilen entfernen, Middleware aus den https-Routern nehmen
+  labels=$(printf '%s\n' "$labels" | grep -v '^traefik\.http\.middlewares\.buzz-pf\.' | sed -E '/^traefik\.http\.routers\.https-[^.]+\.middlewares=/ s/,?buzz-pf//; s/=,/=/')
+  if [ "$mode" = private ]; then
+    labels=$(printf '%s\n' "$labels" | sed -E '/^traefik\.http\.routers\.https-[^.]+\.middlewares=/ s/$/,buzz-pf/')
+    labels+=$'\n'"traefik.http.middlewares.buzz-pf.forwardauth.address=http://$pf:3000/auth"
+    labels+=$'\n'"traefik.http.middlewares.buzz-pf.forwardauth.authResponseHeaders=X-Buzz-Pubkey"
+  fi
+  local b64; b64=$(printf '%s\n' "$labels" | grep -v '^$' | base64 -w0)
+  api PATCH "/applications/$uuid" "$(jq -n --arg l "$b64" '{custom_labels:$l}')" >/dev/null
+  local out; out=$(api POST "/deploy?uuid=$uuid&force=false" "{}")
+  local dep; dep=$(jq -r '.deployments[0].deployment_uuid // empty' <<<"$out")
+  local result=skipped; [ -n "$dep" ] && { result=$(wait_deploy "$dep") || true; }
+  local http; http=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$(app_url "$slug")" || echo 000)
+  jq -n --arg s "$slug" --arg m "$mode" --arg r "$result" --arg url "$(app_url "$slug")" --arg h "$http" \
+    '{slug:$s,visibility:$m,redeploy:$r,url:$url,http_status:($h|tonumber),login:(if $m=="private" then "DM an den Agent Pförtner: login \($s)" else null end)}'
+}
+
 cmd_check() {
   local v; v=$(api GET /version 2>/dev/null) || die "Coolify-API nicht erreichbar"
   project_uuid >/dev/null
@@ -184,6 +210,7 @@ case "${1:-}" in
   status) shift; [ $# -eq 1 ] || die "status <slug>"; cmd_status "$1" ;;
   list)   cmd_list ;;
   logs)   shift; [ $# -eq 1 ] || die "logs <slug>"; cmd_logs "$1" ;;
+  visibility) shift; [ $# -eq 2 ] || die "visibility <slug> private|public"; cmd_visibility "$@" ;;
   check)  cmd_check ;;
-  *) sed -n '2,15p' "$0"; exit 1 ;;
+  *) sed -n '2,16p' "$0"; exit 1 ;;
 esac
