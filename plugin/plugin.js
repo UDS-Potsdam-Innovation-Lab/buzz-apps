@@ -145,6 +145,7 @@ export function apply(ctx) {
     const [error, setError] = useState(null);
     const [logs, setLogs] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [preview, setPreview] = useState(false);
     const load = useCallback(async () => {
       setBusy(true);
       try { setInfo(await runJson(["status", slug])); setError(null); }
@@ -175,10 +176,14 @@ export function apply(ctx) {
       h("div", { style: { display: "flex", gap: "var(--space-2)", flexWrap: "wrap" } },
         info?.url && h(OpenLink, { url: info.url }, "Im Browser öffnen ↗"),
         info?.url && openInline && h(Btn, { onClick: () => openInline(info.url) }, "Hier anzeigen"),
+        info?.url && !openInline && canEmbed() && h(Btn, { onClick: () => setPreview(!preview) }, preview ? "Vorschau schließen" : "Vorschau"),
         info?.url && ctx.host.writeClipboardText && h(Btn, { onClick: copy }, "Link kopieren"),
         h(Btn, { onClick: showLogs }, "Deploy-Log"),
         h(Btn, { onClick: load, disabled: busy }, busy ? "…" : "Aktualisieren"),
       ),
+      preview && info?.url && canEmbed() && h("div", {
+        style: { height: "60vh", minHeight: 240, border: "1px solid var(--border-standard)", borderRadius: 6, overflow: "hidden" },
+      }, h(View, { url: info.url, storage: "uds-coolify-apps", label: slug })),
       logs != null && h("pre", {
         style: { margin: 0, maxHeight: "40vh", overflow: "auto", fontSize: "0.75em", padding: "var(--space-2)", background: "var(--surface-inset-subtle)", borderRadius: 6, whiteSpace: "pre-wrap" },
       }, logs),
