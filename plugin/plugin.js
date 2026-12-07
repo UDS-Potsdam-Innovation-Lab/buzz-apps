@@ -1,6 +1,7 @@
 // UDS Apps (Coolify): Builderlab-Apps-Ersatz.
-// Agent-Werkzeuge rufen die CLI ~/.buzz/bin/buzz-apps auf (Coolify-API,
-// Repo UDS-Potsdam-Innovation-Lab/buzz-apps); ein Panel zeigt eine App
+// Agent-Werkzeuge rufen die CLI buzz-apps auf (cli/buzz-apps in diesem Repo,
+// installiert nach ~/.buzz/bin/buzz-apps; Coolify-API und Repo
+// UDS-Potsdam-Innovation-Lab/buzz-apps); ein Panel zeigt eine App
 // neben dem Chat, wo Buzz eine Browser-Ansicht hat (macOS).
 export const inject = ["react", "agents", "panels", "browser", "host", "pages"];
 

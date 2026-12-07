@@ -9,7 +9,9 @@
         "id": "buzz-apps",
         "program": "bash",
         "args": [
-          "/home/uds2027/.buzz/bin/buzz-apps"
+          "-c",
+          "f=\"${BUZZ_APPS_CLI:-$HOME/.buzz/bin/buzz-apps}\"; if [ ! -r \"$f\" ]; then echo \"{\\\"error\\\":\\\"CLI fehlt: $f. Siehe README im Repo UDS-Potsdam-Innovation-Lab/buzz-apps (cli/buzz-apps installieren).\\\"}\" >&2; exit 3; fi; exec bash \"$f\" \"$@\"",
+          "buzz-apps"
         ]
       }
     ]
