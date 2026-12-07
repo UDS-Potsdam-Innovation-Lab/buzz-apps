@@ -2,7 +2,7 @@
 // Agent-Werkzeuge rufen die CLI ~/.buzz/bin/buzz-apps auf (Coolify-API,
 // Repo UDS-Potsdam-Innovation-Lab/buzz-apps); ein Panel zeigt eine App
 // neben dem Chat, wo Buzz eine Browser-Ansicht hat (macOS).
-export const inject = ["react", "agents", "panels", "browser", "host"];
+export const inject = ["react", "agents", "panels", "browser", "host", "pages"];
 
 const APP_URL = /^https:\/\/app-[a-z0-9-]+\.uds\.university(\/|$)/;
 const SLUG = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -63,6 +63,34 @@ export function apply(ctx) {
     matches: (target) => typeof target === "string" && APP_URL.test(target),
     component: AppView,
   });
+
+
+  // Seite in der Navigation: Übersicht aller Agent-Apps.
+  function AppsPage() {
+    const [state, setState] = React.useState({ loading: true, apps: [], error: "" });
+    const load = React.useCallback(() => {
+      setState((s) => ({ ...s, loading: true, error: "" }));
+      run(["list"]).then(
+        (out) => setState({ loading: false, apps: JSON.parse(out || "[]"), error: "" }),
+        (e) => setState({ loading: false, apps: [], error: String(e?.message || e) }),
+      );
+    }, []);
+    React.useEffect(() => { load(); }, [load]);
+    const h = React.createElement;
+    return h("section", { style: { padding: "var(--space-panel-inset)", display: "grid", gap: "var(--space-2)" } },
+      h("h1", null, "UDS Apps"),
+      h("p", null, "Web-Apps, die Agents auf Coolify (apps.uds.university) ausgerollt haben. Agents legen sie mit den Werkzeugen coolapps_* an. Alle Apps sind öffentlich erreichbar."),
+      h("div", null, h("button", { type: "button", onClick: load, disabled: state.loading }, state.loading ? "Lädt …" : "Aktualisieren")),
+      state.error ? h("p", { role: "alert" }, "Fehler: " + state.error) : null,
+      !state.loading && !state.error && state.apps.length === 0 ? h("p", null, "Noch keine Apps.") : null,
+      ...state.apps.map((a) => h("div", { key: a.slug, className: "ui-card", style: { padding: "var(--space-2)", display: "grid", gap: "4px" } },
+        h("strong", null, a.slug),
+        h("a", { href: a.url, target: "_blank", rel: "noreferrer" }, a.url),
+        h("span", { style: { color: "var(--color-text-secondary, inherit)" } }, "Status: " + (a.status || "unbekannt")),
+      )),
+    );
+  }
+  ctx.pages.register({ id: "main", title: "UDS Apps", primary: true, component: AppsPage });
 
   ctx.agents.addInstructions({
     id: "usage",
