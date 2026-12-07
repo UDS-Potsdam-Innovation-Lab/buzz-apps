@@ -80,7 +80,7 @@ export function apply(ctx) {
     const h = React.createElement;
     return h("section", { style: { padding: "var(--space-panel-inset)", display: "grid", gap: "var(--space-2)" } },
       h("h1", null, "UDS Apps"),
-      h("p", null, "Web-Apps, die Agents auf Coolify (apps.uds.university) ausgerollt haben. Agents legen sie mit den Werkzeugen coolapps_* an. Alle Apps sind öffentlich erreichbar."),
+      h("p", null, "Web-Apps, die Agents auf Coolify (apps.uds.university) ausgerollt haben. Agents legen sie mit den Werkzeugen coolapps_* an. Apps sind öffentlich, außer sie wurden privat geschaltet (Anmeldung per DM „login <slug>“ an den Agent Pförtner)."),
       h("div", null, h("button", { type: "button", onClick: load, disabled: state.loading }, state.loading ? "Lädt …" : "Aktualisieren")),
       state.error ? h("p", { role: "alert" }, "Fehler: " + state.error) : null,
       !state.loading && !state.error && state.apps.length === 0 ? h("p", null, "Noch keine Apps.") : null,
@@ -95,7 +95,7 @@ export function apply(ctx) {
 
   ctx.agents.addInstructions({
     id: "usage",
-    text: "Web-Apps veröffentlichst du mit den Werkzeugen coolapps_* auf Coolify (https://app-<slug>.uds.university), nicht mit apps_* (Builderlab). Apps sind öffentlich erreichbar: keine vertraulichen Daten hineinbauen.",
+    text: "Web-Apps veröffentlichst du mit den Werkzeugen coolapps_* auf Coolify (https://app-<slug>.uds.university), nicht mit apps_* (Builderlab). Apps sind öffentlich, bis jemand sie mit coolapps_visibility privat schaltet (nur Community-Mitglieder, Anmeldung per DM „login <slug>“ an den Agent Pförtner). Vertrauliches nur in private Apps.",
   });
 
   ctx.agents.addTool({
@@ -150,6 +150,17 @@ export function apply(ctx) {
     description: "Alle Agent-Apps auf Coolify mit URL und Zustand.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     async call(client) { return run(["list"], client?.signal); },
+  });
+
+  ctx.agents.addTool({
+    name: "coolapps_visibility",
+    description: "App privat (nur Community-Mitglieder; Anmeldung per DM 'login <slug>' an den Agent Pförtner) oder öffentlich schalten. Nur auf Wunsch des Besitzers.",
+    inputSchema: { type: "object", properties: { slug: { type: "string" }, visibility: { type: "string", enum: ["private", "public"] } }, required: ["slug", "visibility"], additionalProperties: false },
+    async call(client, _context, args) {
+      const v = str(args, "visibility");
+      if (v !== "private" && v !== "public") throw new Error("visibility: private oder public");
+      return run(["visibility", slugOf(args), v], client?.signal);
+    },
   });
 
   ctx.agents.addTool({
