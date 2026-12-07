@@ -10,7 +10,8 @@ Coolify zieht das Repo über einen nur lesenden Deploy-Key.
 |---|---|
 | `apps/<slug>/` | die Apps (statisch oder Node) |
 | `plugin/` | Buzz-Plugin `uds.coolify-apps`: Agent-Werkzeuge `coolapps_*`, Seite „UDS Apps“ im App-Dock |
-| `cli/buzz-apps` | CLI, die das Plugin startet (create, deploy, status, list, logs, check) |
+| `cli/buzz-apps` | CLI, die das Plugin startet (create, deploy, status, list, logs, visibility, check) |
+| `services/pfoertner/` | Anmeldedienst für private Apps |
 
 ## Plugin installieren
 
@@ -58,3 +59,11 @@ Abweichungen kommen in die Umgebung oder in `~/.config/buzz-apps/config.env`:
 | `BUZZ_APPS_CLI` | `~/.buzz/bin/buzz-apps` (Pfad, den das Plugin startet) |
 
 Den Token liest die CLI nur aus `~/.config/oeros/coolify.env`.
+
+## Private Apps
+
+`buzz-apps visibility <slug> private` stellt eine App hinter den Pförtner (`services/pfoertner`, Coolify-App
+`buzz-pfoertner`, Traefik forward-auth). Wer sie aufruft, schreibt in Buzz dem Agent **Pförtner** eine DM
+`login <slug>` und bekommt einen Einmal-Link; danach gilt die Anmeldung 30 Tage in diesem Browser.
+Weil nur Community-Mitglieder dem Agent schreiben können, haben genau sie Zugang.
+`buzz-apps visibility <slug> public` macht die App wieder öffentlich.
