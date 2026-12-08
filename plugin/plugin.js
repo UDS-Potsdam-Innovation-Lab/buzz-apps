@@ -124,7 +124,7 @@ export function apply(ctx) {
               h("span", { className: "uds-apps-icon", style: { "--i": `url("${ICON}")`, width: 20, height: 20 } }),
               h("div", { className: "line-clamp-2 text-caption" }, new URL(a.url).hostname)))),
         h("span", { className: "line-clamp-2 text-card-title", style: { overflowWrap: "anywhere" } }, a.slug),
-        h("span", { className: "text-caption text-subtle" }, [statusText(a.status), a.visibility === "private" ? "privat" : null].filter(Boolean).join(" · "))));
+        h("span", { style: { display: "flex", gap: "var(--space-1)", alignItems: "center", flexWrap: "wrap" } }, h("span", { className: "buzz-badge", "data-buzz-ui": "", "data-tone": statusText(a.status) === "läuft" ? "success" : undefined }, statusText(a.status)), a.visibility === "private" ? h("span", { className: "buzz-badge", "data-buzz-ui": "" }, "privat") : null)));
     return h("section", { "aria-label": "UDS Apps", "data-buzz-surface": "", "data-shape": "panel", className: "panel uds-apps-page" },
       h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default" },
         h("div", { className: "panel-header-title" },
@@ -136,15 +136,20 @@ export function apply(ctx) {
             "aria-label": "Aktualisieren", title: "Aktualisieren", onClick: load, disabled: state.loading, "aria-busy": state.loading || undefined },
             h("span", { className: "buzz-button-label" }, svg(REFRESH))))),
       h("div", { className: "uds-apps-body" },
-        h("div", { className: "uds-apps-search" }, svg(SEARCH),
+        h("div", { className: "search-field uds-apps-search", "data-buzz-ui": "", "data-variant": "capsule" }, svg(SEARCH),
           h("input", { type: "search", value: query, placeholder: "Suchen", "aria-label": "Apps durchsuchen", onChange: (e) => setQuery(e.target.value) })),
         state.error ? h("p", { role: "alert", className: "uds-apps-error text-body-sm" }, "Fehler: " + state.error) : null,
         h("ul", { className: "uds-apps-grid", "aria-label": "Apps", "aria-busy": state.loading || undefined }, ...shown.map(tile)),
-        !state.loading && !state.error && !state.apps.length ? h("p", { className: "text-body-sm text-subtle" }, "Noch keine Apps.") : null,
+        !state.loading && !state.error && !state.apps.length ? h("div", { "data-buzz-ui": "", className: "buzz-empty-state", "data-frame": "none" },
+          h("div", { className: "buzz-empty-state-content" },
+            h("span", { className: "buzz-empty-state-icon", "aria-hidden": "true" }, h("span", { className: "uds-apps-icon", style: { "--i": `url("${ICON}")`, width: 32, height: 32 } })),
+            h("div", { className: "buzz-empty-state-copy" },
+              h("h3", { className: "buzz-empty-state-title" }, "Noch keine Apps"),
+              h("p", { className: "buzz-empty-state-description" }, "Bitte einen Agent, eine Web-App zu bauen; er rollt sie mit coolapps_create aus.")))) : null,
         !state.loading && query && !shown.length && state.apps.length ? h("p", { role: "status", className: "text-body-sm text-subtle" }, "Keine passenden Apps.") : null,
         h("p", { className: "text-caption text-subtle" }, "Web-Apps, die Agents mit den Werkzeugen coolapps_* auf Coolify ausrollen. Öffentlich, außer privat geschaltet (Anmeldung per DM „login <slug>“ an den Agent Pförtner).")));
   }
-  ctx.pages.register({ id: "main", title: "UDS Apps", primary: true, placement: "dock", icon: ICON, component: AppsPage });
+  ctx.pages.register({ id: "main", title: "UDS Apps", primary: true, layout: "workspace", placement: "dock", icon: ICON, component: AppsPage });
 
   ctx.agents.addInstructions({
     id: "usage",
