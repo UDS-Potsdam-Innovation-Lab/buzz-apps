@@ -66,9 +66,44 @@ export function apply(ctx) {
   });
 
 
-  // Seite in der Navigation: Übersicht aller Agent-Apps.
+  // Seite in der Navigation: Übersicht aller Agent-Apps, aufgebaut wie die
+  // Buzz-Seiten Docs und Workflows (Host-Klassen .panel, .panel-header,
+  // .buzz-button; eigene Regeln nur mit Host-Tokens, Präfix uds-apps-).
+  const ICON = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20stroke%3D%22none%22%20d%3D%22M0%200h24v24H0z%22%20fill%3D%22none%22%20/%3E%20%3Cpath%20d%3D%22M4%205a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M4%2015a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M14%2015a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M14%207l6%200%22%20/%3E%20%3Cpath%20d%3D%22M17%204l0%206%22%20/%3E%20%3C/svg%3E';
+  const CSS = `
+.uds-apps-page{display:flex;flex-direction:column;height:100%;min-height:0}
+.uds-apps-body{flex:1;min-height:0;overflow:auto;padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
+.uds-apps-body.uds-apps-body>*{flex-shrink:0;width:min(100%,52rem);margin-inline:auto}
+.uds-apps-body.uds-apps-body>p{margin-block:0}
+.uds-apps-icon{display:inline-block;width:16px;height:16px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.uds-apps-search{box-sizing:border-box;display:flex;width:100%;min-height:var(--size-control);align-items:center;gap:var(--space-row-gap);border:1px solid var(--border-prominent);border-radius:var(--radius-pill);padding:0 var(--space-control-inset);background:var(--surface-panel);color:var(--text-metadata);font-size:var(--text-body-sm)}
+.uds-apps-search input{flex:1;width:0;min-width:0;margin:0;padding:0;border:0;outline:none;background:transparent;color:var(--text-standard);font:inherit;appearance:none}
+.uds-apps-search input::placeholder{color:var(--text-metadata);opacity:1}
+.uds-apps-grid{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,clamp(8rem,(100% - var(--space-4)) / 2,11rem)),1fr));gap:var(--space-4)}
+.uds-apps-tile{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-1);border-radius:var(--radius-row);color:var(--text-standard);text-decoration:none}
+.uds-apps-thumb{display:block;width:100%;aspect-ratio:8/5;overflow:hidden;border-radius:var(--radius-row);background:var(--affordance-subtle);margin-block-end:var(--space-1)}
+.uds-apps-tile:is(:hover,:focus-visible) .uds-apps-thumb{background:var(--affordance-subtle-hover)}
+.uds-apps-tile:focus-visible{outline:2px solid var(--text-standard);outline-offset:2px}
+.uds-apps-paper{fill:var(--surface-preview-paper);filter:drop-shadow(var(--shadow-xs))}
+.uds-apps-thumb-text{display:grid;row-gap:var(--space-1);justify-items:start;color:var(--text-metadata);overflow-wrap:anywhere}
+.uds-apps-error{margin:0;color:var(--text-danger)}
+`;
+  if (typeof document !== "undefined" && !document.getElementById("uds-apps-css")) {
+    const el = document.createElement("style");
+    el.id = "uds-apps-css";
+    el.textContent = CSS;
+    document.head.appendChild(el);
+  }
+  const svg = (paths, size = 16) => React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+    ...paths.map((d, i) => React.createElement("path", { key: i, d })));
+  const REFRESH = ["M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4", "M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4"];
+  const SEARCH = ["M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0", "M21 21l-6 -6"];
+  const STATUS = { running: "läuft", exited: "gestoppt", stopped: "gestoppt", starting: "startet", restarting: "startet neu", degraded: "gestört" };
+  const statusText = (st) => { const k = String(st || "").split(":")[0]; return STATUS[k] ?? (k || "unbekannt"); };
+
   function AppsPage() {
     const [state, setState] = React.useState({ loading: true, apps: [], error: "" });
+    const [query, setQuery] = React.useState("");
     const load = React.useCallback(() => {
       setState((s) => ({ ...s, loading: true, error: "" }));
       run(["list"]).then(
@@ -78,20 +113,38 @@ export function apply(ctx) {
     }, []);
     React.useEffect(() => { load(); }, [load]);
     const h = React.createElement;
-    return h("section", { style: { padding: "var(--space-panel-inset)", display: "grid", gap: "var(--space-2)" } },
-      h("h1", null, "UDS Apps"),
-      h("p", null, "Web-Apps, die Agents auf Coolify (apps.uds.university) ausgerollt haben. Agents legen sie mit den Werkzeugen coolapps_* an. Apps sind öffentlich, außer sie wurden privat geschaltet (Anmeldung per DM „login <slug>“ an den Agent Pförtner)."),
-      h("div", null, h("button", { type: "button", onClick: load, disabled: state.loading }, state.loading ? "Lädt …" : "Aktualisieren")),
-      state.error ? h("p", { role: "alert" }, "Fehler: " + state.error) : null,
-      !state.loading && !state.error && state.apps.length === 0 ? h("p", null, "Noch keine Apps.") : null,
-      ...state.apps.map((a) => h("div", { key: a.slug, className: "ui-card", style: { padding: "var(--space-2)", display: "grid", gap: "4px" } },
-        h("strong", null, a.slug),
-        h("a", { href: a.url, target: "_blank", rel: "noreferrer" }, a.url),
-        h("span", { style: { color: "var(--color-text-secondary, inherit)" } }, "Status: " + (a.status || "unbekannt")),
-      )),
-    );
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = state.apps.filter((a) => words.every((w) => `${a.slug} ${a.url}`.toLowerCase().includes(w)));
+    const tile = (a) => h("li", { key: a.slug },
+      h("a", { className: "uds-apps-tile", href: a.url, target: "_blank", rel: "noreferrer", "aria-label": a.slug, title: a.url },
+        h("svg", { className: "uds-apps-thumb", viewBox: "0 0 240 150", "aria-hidden": "true" },
+          h("path", { className: "uds-apps-paper", d: "M22 149V48a18 18 0 0 1 18-18h160a18 18 0 0 1 18 18v101Z" }),
+          h("foreignObject", { x: 40, y: 50, width: 160, height: 99, overflow: "hidden" },
+            h("div", { className: "uds-apps-thumb-text" },
+              h("span", { className: "uds-apps-icon", style: { "--i": `url("${ICON}")`, width: 20, height: 20 } }),
+              h("div", { className: "line-clamp-2 text-caption" }, new URL(a.url).hostname)))),
+        h("span", { className: "line-clamp-2 text-card-title", style: { overflowWrap: "anywhere" } }, a.slug),
+        h("span", { className: "text-caption text-subtle" }, [statusText(a.status), a.visibility === "private" ? "privat" : null].filter(Boolean).join(" · "))));
+    return h("section", { "aria-label": "UDS Apps", "data-buzz-surface": "", "data-shape": "panel", className: "panel uds-apps-page" },
+      h("header", { "data-buzz-ui": "", className: "panel-header", "data-variant": "default" },
+        h("div", { className: "panel-header-title" },
+          h("div", { className: "panel-header-label" },
+            h("span", { className: "panel-header-label-icon", "aria-hidden": "true" }, h("span", { className: "uds-apps-icon", style: { "--i": `url("${ICON}")` } })),
+            h("h2", null, "UDS Apps"))),
+        h("div", { className: "panel-header-actions" },
+          h("button", { type: "button", "data-buzz-ui": "", className: "buzz-button", "data-variant": "ghost", "data-size": "sm", "data-icon-variant": "ghost", "data-icon-size": "sm", "data-icon-shape": "control",
+            "aria-label": "Aktualisieren", title: "Aktualisieren", onClick: load, disabled: state.loading, "aria-busy": state.loading || undefined },
+            h("span", { className: "buzz-button-label" }, svg(REFRESH))))),
+      h("div", { className: "uds-apps-body" },
+        h("div", { className: "uds-apps-search" }, svg(SEARCH),
+          h("input", { type: "search", value: query, placeholder: "Suchen", "aria-label": "Apps durchsuchen", onChange: (e) => setQuery(e.target.value) })),
+        state.error ? h("p", { role: "alert", className: "uds-apps-error text-body-sm" }, "Fehler: " + state.error) : null,
+        h("ul", { className: "uds-apps-grid", "aria-label": "Apps", "aria-busy": state.loading || undefined }, ...shown.map(tile)),
+        !state.loading && !state.error && !state.apps.length ? h("p", { className: "text-body-sm text-subtle" }, "Noch keine Apps.") : null,
+        !state.loading && query && !shown.length && state.apps.length ? h("p", { role: "status", className: "text-body-sm text-subtle" }, "Keine passenden Apps.") : null,
+        h("p", { className: "text-caption text-subtle" }, "Web-Apps, die Agents mit den Werkzeugen coolapps_* auf Coolify ausrollen. Öffentlich, außer privat geschaltet (Anmeldung per DM „login <slug>“ an den Agent Pförtner).")));
   }
-  ctx.pages.register({ id: "main", title: "UDS Apps", primary: true, placement: "dock", icon: 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22currentColor%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20%3E%20%3Cpath%20stroke%3D%22none%22%20d%3D%22M0%200h24v24H0z%22%20fill%3D%22none%22%20/%3E%20%3Cpath%20d%3D%22M4%205a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M4%2015a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M14%2015a1%201%200%200%201%201%20-1h4a1%201%200%200%201%201%201v4a1%201%200%200%201%20-1%201h-4a1%201%200%200%201%20-1%20-1l0%20-4%22%20/%3E%20%3Cpath%20d%3D%22M14%207l6%200%22%20/%3E%20%3Cpath%20d%3D%22M17%204l0%206%22%20/%3E%20%3C/svg%3E', component: AppsPage });
+  ctx.pages.register({ id: "main", title: "UDS Apps", primary: true, placement: "dock", icon: ICON, component: AppsPage });
 
   ctx.agents.addInstructions({
     id: "usage",
