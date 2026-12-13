@@ -2,7 +2,11 @@
 # Abgeleitet von deployment/self-host/compose.yaml des Upstream-Repos.
 # Unterschiede: Builds direkt aus dem Upstream-Git (fester Commit, kein Fork),
 # docker-proxy.mjs ins Image gebacken statt per Bind-Mount, keine Host-Ports
-# (Coolify-Proxy routet die Domain auf server:4310), feste Containernamen.
+# (Coolify-Proxy routet die Domain auf server:4310). Coolify vergibt die
+# Containernamen selbst; mit "Consistent Container Names" heißen sie
+# <dienst>-<app-uuid>. Darum heißen die Dienste nod-browser/nod-workspace (der
+# Upstream-Proxy verlangt das Präfix) und NOD_BROWSER_CONTAINER /
+# NOD_WORKSPACE_CONTAINER stehen als Coolify-Variablen bereit.
 # Secrets (NOD_AUTH_TOKEN, NOD_VAULT_KEY, NOD_POSTGRES_PASSWORD) kommen aus
 # den Coolify-Umgebungsvariablen, nie aus dem Repo.
 # Update: den Commit (zweimal, x-nod-ref und runtime) auf einen neuen Upstream-Commit setzen und neu deployen.
@@ -28,8 +32,8 @@ services:
       NOD_VAULT_KEY: ${NOD_VAULT_KEY:?}
       DATABASE_URL: postgresql://nod:${NOD_POSTGRES_PASSWORD:?}@postgres:5432/nod
       DOCKER_HOST: tcp://runtime:2375
-      WORKSPACE_CONTAINER: nod-workspace-uds
-      BROWSER_CONTAINER: nod-browser-uds
+      WORKSPACE_CONTAINER: ${NOD_WORKSPACE_CONTAINER:?}
+      BROWSER_CONTAINER: ${NOD_BROWSER_CONTAINER:?}
       NOD_ANALYTICS_ENABLED: 'false'
       NOD_FEEDBACK_ENABLED: 'false'
     expose:
@@ -50,9 +54,9 @@ services:
         condition: service_healthy
       runtime:
         condition: service_started
-      browser:
+      nod-browser:
         condition: service_healthy
-      workspace:
+      nod-workspace:
         condition: service_started
     healthcheck:
       test: ['CMD', 'node', '/app/healthcheck.mjs']
@@ -90,8 +94,8 @@ services:
     restart: unless-stopped
     init: true
     environment:
-      WORKSPACE_CONTAINER: nod-workspace-uds
-      BROWSER_CONTAINER: nod-browser-uds
+      WORKSPACE_CONTAINER: ${NOD_WORKSPACE_CONTAINER:?}
+      BROWSER_CONTAINER: ${NOD_BROWSER_CONTAINER:?}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks: [control]
@@ -101,12 +105,11 @@ services:
     pids_limit: 64
     mem_limit: 128m
 
-  browser:
+  nod-browser:
     build:
       context: *nod-src
       dockerfile: Dockerfile.browser
     image: nod-browser:uds
-    container_name: nod-browser-uds
     hostname: nod-browser
     restart: unless-stopped
     init: true
@@ -134,12 +137,11 @@ services:
       timeout: 3s
       retries: 30
 
-  workspace:
+  nod-workspace:
     build:
       context: *nod-src
       dockerfile: Dockerfile.workspace
     image: nod-workspace:uds
-    container_name: nod-workspace-uds
     restart: unless-stopped
     init: true
     cap_drop: [ALL]

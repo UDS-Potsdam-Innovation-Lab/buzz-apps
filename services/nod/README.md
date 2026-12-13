@@ -11,5 +11,7 @@ einem festen Upstream-Commit und läuft als Coolify-Anwendung (Build Pack "Docke
   ohne ihn sind gespeicherte Anmeldungen unbrauchbar.
 - Domain in Coolify auf den Dienst `server`, Port 4310.
 - Der Dienst `runtime` bekommt den Docker-Socket, lässt aber nur `exec`/`inspect` auf
-  die Container `nod-workspace-uds` und `nod-browser-uds` durch.
+  die beiden Nod-Container durch. Coolify-Option „Consistent Container Names“ an,
+  dann `NOD_WORKSPACE_CONTAINER=nod-workspace-<app-uuid>` und
+  `NOD_BROWSER_CONTAINER=nod-browser-<app-uuid>` als Variablen setzen.
 - Update: Commit-Hash in `compose.yaml` (zwei Stellen) ersetzen, neu deployen.
