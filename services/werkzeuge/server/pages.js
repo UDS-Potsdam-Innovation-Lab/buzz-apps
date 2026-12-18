@@ -15,11 +15,13 @@ const when = t => new Date(t).toLocaleString('de-DE', { dateStyle: 'short', time
 const initials = n => esc(String(n || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase())
 const avatar = (p, extra = '') => `<span class="av${p.kind === 'agent' ? ' agent' : ''}" style="--c:${esc(p.color || '#64748b')}" title="${esc(p.name)}${p.kind === 'agent' ? ' (Agent)' : ''}"${extra}>${p.kind === 'agent' ? '✦' : initials(p.name)}</span>`
 
+export const FEEDBACK_URL = 'https://github.com/UDS-Potsdam-Innovation-Lab/buzz-apps/issues/new'
+const footer = () => `<footer class="foot"><span class="muted small">KI-CollabHub · Prototyp</span><a class="btn ghost small" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Fehler oder Idee melden ↗</a></footer>`
 const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · KI-CollabHub</title><link rel="stylesheet" href="/static/app.css?v=${V}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7ddcbc"/><path d="M9 11h14M9 16h14M9 21h9" stroke="#191919" stroke-width="2.5" stroke-linecap="round"/></svg>')}">
-</head><body class="${bodyClass}">${body}${script}</body></html>`
+</head><body class="${bodyClass}">${body}${bodyClass.includes('full') ? '' : footer()}${script}</body></html>`
 
 const top = (me, extra = '') => `<header class="top">
   <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow">Prototyp</span></a>
@@ -197,7 +199,7 @@ export function help ({ me }) {
     <div class="row" style="justify-content:center"><code class="pill-code">${esc(mcp)}</code></div>
   </div>
 
-  <nav class="chips toc"><a class="chip" href="#claude">Claude (App &amp; Web)</a><a class="chip" href="#code">Claude Code</a><a class="chip" href="#nod">Nod</a><a class="chip" href="#buzz">Buzz</a><a class="chip" href="#cli">Kommandozeile</a><a class="chip" href="#andere">Andere Programme</a><a class="chip" href="#werkzeuge">Werkzeuge</a><a class="chip" href="#sicherheit">Sicherheit</a></nav>
+  <nav class="chips toc"><a class="chip" href="#claude">Claude (App &amp; Web)</a><a class="chip" href="#code">Claude Code</a><a class="chip" href="#nod">Nod</a><a class="chip" href="#buzz">Buzz</a><a class="chip" href="#cli">Kommandozeile</a><a class="chip" href="#andere">Andere Programme</a><a class="chip" href="#werkzeuge">Werkzeuge</a><a class="chip" href="#sicherheit">Sicherheit</a><a class="chip" href="#feedback">Feedback</a></nav>
 
   <section id="claude"><h2>Claude Desktop und claude.ai</h2><div class="card"><ol class="steps">
     ${step(1, 'In Claude <b>Einstellungen → Konnektoren</b> öffnen und <b>Benutzerdefinierten Konnektor hinzufügen</b> wählen. In Team- und Enterprise-Organisationen macht das eine Person mit Admin-Rechten einmal für alle (<b>Organisationseinstellungen → Konnektoren</b>).')}
@@ -254,6 +256,8 @@ collabhub tools                 # alle Werkzeuge mit Beschreibung</code></pre>
     ${TOOLS.map(([n, d, k]) => `<tr><td><code>${n}</code></td><td class="small">${d}</td><td><span class="badge">${k}</span></td></tr>`).join('')}
   </tbody></table>
   <p class="muted small">Apps (wie Claude-Artefakte) können dieselben Werkzeuge nutzen: <code>collabhub.tools.call(name, args)</code>, mit den Rechten der Person, die die App gerade benutzt. Ändernde Aufrufe bestätigt die Person einzeln.</p></div></section>
+
+  <section id="feedback"><h2>Fehler oder Idee melden</h2><div class="card"><p class="small">Etwas klappt nicht, oder dir fehlt eine Funktion? Schreib es als Issue ins öffentliche Code-Verzeichnis des Projekts. Beschreibe kurz, was du gemacht hast, was passiert ist und was du erwartet hättest; ein Screenshot hilft. Bitte keine vertraulichen Inhalte oder Zugangsdaten hineinschreiben, die Seite ist öffentlich.</p><p><a class="btn primary" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Fehler oder Idee melden ↗</a></p></div></section>
 
   <section id="sicherheit"><h2>Sicherheit, wie bei Cloudflare OS</h2><div class="card"><ul class="small">
     <li><b>Im Namen einer Person:</b> jeder Agent hat höchstens die Rechte seiner Person und ist in Dokumenten als „Agent für …“ sichtbar.</li>

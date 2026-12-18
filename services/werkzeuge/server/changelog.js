@@ -14,8 +14,9 @@ export const CHANGELOG = [
     ]
   },
   {
-    datum: '2026-12-18', titel: '„Neu“ seitenweise, Kopfzeile durchscheinend',
+    datum: '2026-12-18', titel: '„Neu“ seitenweise, Kopfzeile durchscheinend, Feedback',
     punkte: [
+      ['neu', 'Unten auf jeder Seite und in der Hilfe: „Fehler oder Idee melden“. Der Link öffnet ein neues Issue im öffentlichen Code-Verzeichnis.'],
       ['besser', 'Diese Seite zeigt zuerst die neuesten 10 Einträge; ältere kommen mit „Ältere laden“ dazu, auch ohne JavaScript.'],
       ['besser', 'Die feste Kopfzeile ist leicht durchscheinend; darunter vorbeiziehende Inhalte erscheinen weichgezeichnet.']
     ]
