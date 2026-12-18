@@ -18,6 +18,7 @@ const app = express()
 app.set('trust proxy', 1)
 app.disable('x-powered-by')
 app.use(cookieParser())
+app.use('/static/fonts', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() })
 app.use('/static', express.static(new URL('../dist', import.meta.url).pathname, { maxAge: '1h' }))
 app.get('/healthz', (_, res) => res.json({ ok: true }))
 
