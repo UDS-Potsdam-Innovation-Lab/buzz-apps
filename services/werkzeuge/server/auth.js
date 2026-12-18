@@ -35,6 +35,10 @@ export function createLoginLink (personId) {
   save()
   return `${PUBLIC_URL}/login/link?t=${s}`
 }
+export function peekLoginLink (token) {
+  const l = db().loginLinks[hash(token || '')]
+  return Boolean(l && l.expires >= now())
+}
 export function redeemLoginLink (token) {
   const h = hash(token || '')
   const l = db().loginLinks[h]

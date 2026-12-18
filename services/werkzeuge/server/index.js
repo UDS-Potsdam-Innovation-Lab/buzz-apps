@@ -51,11 +51,17 @@ app.get('/login', (req, res) => {
   if (auth.currentPerson(req)) return res.redirect(safeNext(req.query.next))
   res.send(pages.login({ next: safeNext(req.query.next), ms: auth.msEnabled(), error: req.query.error, needsSetup: humans().length === 0 }))
 })
+// Login-Link: GET verbraucht nichts (Vorschauen, Link-Scanner), erst der Klick auf „Anmelden“ (POST) löst ihn ein
 app.get('/login/link', (req, res) => {
-  const p = auth.redeemLoginLink(req.query.t)
+  const t = String(req.query.t || '')
+  if (!auth.peekLoginLink(t)) return res.status(400).send(pages.message('Link ungültig', 'Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Bitte um einen neuen.'))
+  res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').send(pages.confirmLink({ token: t }))
+})
+app.post('/login/link', form, sameOrigin, (req, res) => {
+  const p = auth.redeemLoginLink(String(req.body.t || ''))
   if (!p) return res.status(400).send(pages.message('Link ungültig', 'Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Bitte um einen neuen.'))
   auth.startSession(res, p.id)
-  res.redirect('/')
+  res.redirect(303, '/')
 })
 app.get('/login/microsoft', (req, res) => {
   if (!auth.msEnabled()) return res.redirect('/login')

@@ -32,6 +32,14 @@ export const login = ({ next, ms, error, needsSetup }) => layout('Anmelden', `${
   ${needsSetup ? '<p class="muted small">Noch niemand eingerichtet: Einrichtung über /setup mit dem Einrichtungsschlüssel.</p>' : ''}
 </div></main>`)
 
+export const confirmLink = ({ token }) => layout('Anmelden', `${top(null)}
+<main class="narrow"><form class="card center" method="post" action="/login/link">
+  <h1>Anmelden</h1>
+  <p class="muted">Mit deinem persönlichen Login-Link. Er gilt nur einmal.</p>
+  <input type="hidden" name="t" value="${esc(token)}">
+  <button class="btn primary wide">Jetzt anmelden</button>
+</form></main>`)
+
 export const setup = ({ token }) => layout('Einrichtung', `${top(null)}
 <main class="narrow"><form class="card" method="post" action="/setup">
   <h1>Einrichtung</h1><p class="muted">Die erste Person wird Admin.</p>
