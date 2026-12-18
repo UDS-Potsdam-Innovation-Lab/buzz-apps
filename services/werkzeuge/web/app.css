@@ -38,6 +38,12 @@ pre { background: var(--bg); border: 1px solid var(--border); border-radius: 10p
 .top form { margin: 0; }
 /* Kopfzeile bleibt auf Übersicht, /neu und /hilfe beim Scrollen stehen (Dokumente haben ihr eigenes Layout) */
 .top:not(.doc) { position: sticky; top: 0; z-index: 30; }
+/* leicht durchscheinend, wo der Browser Unschärfe kann */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .top:not(.doc) { background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px); }
+}
+@media (prefers-reduced-transparency: reduce) { .top:not(.doc) { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.more-neu { display: flex; gap: 12px; align-items: center; justify-content: center; margin: 8px 0 32px; }
 html { scroll-padding-top: 72px; }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; font-size: 17px; letter-spacing: -0.01em; color: var(--text); }
 .logo { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--main); color: var(--on-main); font: 600 14px var(--mono); }

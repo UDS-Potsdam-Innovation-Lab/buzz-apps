@@ -281,7 +281,7 @@ app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit
 })
 
 // Hilfe und Kommandozeile (öffentlich)
-app.get('/neu', (req, res) => res.send(pages.changelog({ me: auth.currentPerson(req) })))
+app.get('/neu', (req, res) => res.send(pages.changelog({ me: auth.currentPerson(req), seite: req.query.seite })))
 app.get('/hilfe', (req, res) => res.send(pages.help({ me: auth.currentPerson(req) })))
 const CLI = fs.readFileSync(new URL('../dist/cli.mjs', import.meta.url), 'utf8').replace('__PUBLIC_URL__', URL_)
 app.get('/cli.mjs', (req, res) => res.type('text/javascript; charset=utf-8').set('Cache-Control', 'no-cache').send(CLI))

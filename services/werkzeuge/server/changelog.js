@@ -4,6 +4,13 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: '„Neu“ seitenweise, Kopfzeile durchscheinend',
+    punkte: [
+      ['besser', 'Diese Seite zeigt zuerst die neuesten 10 Einträge; ältere kommen mit „Ältere laden“ dazu, auch ohne JavaScript.'],
+      ['besser', 'Die feste Kopfzeile ist leicht durchscheinend; darunter vorbeiziehende Inhalte erscheinen weichgezeichnet.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Kopfzeile bleibt stehen',
     punkte: [
       ['besser', 'Auf der Übersicht, unter „Neu“ und in der Hilfe bleibt die Kopfzeile beim Scrollen oben stehen; Sprungmarken in der Hilfe landen nicht mehr darunter.'],
