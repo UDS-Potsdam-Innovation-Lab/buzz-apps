@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { person, principalOf, personByEmail, humans, save } from './store.js'
 import { PUBLIC_URL, createEmbedToken } from './auth.js'
 import * as docs from './docs.js'
+import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
@@ -76,7 +77,11 @@ function view () {
   return viewHtml
 }
 
-export function buildServer (actor) {
+// Nur lesende Werkzeuge: Clients dürfen sie ohne Rückfrage erlauben, sie landen nicht im Protokoll
+const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity'])
+const DESTRUCTIVE = new Set(['write', 'restore'])
+
+export function buildServer (actor, { via = 'mcp' } = {}) {
   const server = new McpServer({ name: 'uds-werkzeuge', title: 'KI-CollabHub', version: '0.2.0' }, {
     instructions: 'KI-CollabHub: gemeinsame Werkzeuge der UDS für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
       'Alles ist live geteilt: Menschen sehen im Browser deinen Namen und was du gerade änderst. Lies vor dem Ändern (read), ändere gezielt ' +
@@ -94,10 +99,17 @@ export function buildServer (actor) {
   const handlers = {}
   server.handlers = handlers
   const tool = (name, description, schema, fn, extra = {}) => {
-    const run = async (args) => { try { return await fn(args) } catch (e) { return fail(e.message) } }
+    const run = async (args) => {
+      let r
+      try { r = await fn(args) } catch (e) { r = fail(e.message) }
+      const writes = !READ.has(name) && !(name === 'app_data' && !args?.set)
+      if (writes) audit.log(actor, { tool: name, doc: args?.id || r?.structuredContent?.id || r?._meta?.['werkzeuge/embed']?.id, via, ok: !r?.isError, note: r?.isError ? r.content?.[0]?.text : undefined })
+      return r
+    }
     const obj = z.object(schema)
     handlers[name] = async (args) => { const p = obj.safeParse(args); return p.success ? run(p.data) : fail(`Ungültige Eingabe: ${p.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`) }
-    return server.registerTool(name, { description, inputSchema: schema, ...extra }, run)
+    const annotations = { readOnlyHint: READ.has(name), destructiveHint: DESTRUCTIVE.has(name), openWorldHint: false }
+    return server.registerTool(name, { description, inputSchema: schema, annotations, ...extra }, run)
   }
   const opened = (meta, text) => ok(text, {
     structuredContent: { id: meta.id, kind: docs.kindOf(meta), title: meta.title, link: link(meta.id) },
@@ -278,6 +290,46 @@ export function buildServer (actor) {
     docs.restoreContent(docs.getRoom(id), ver.text, { actor: actor.id })
     docs.snapshot(id, actor, `Version ${v} wiederhergestellt`)
     return ok(`Version ${v} wiederhergestellt.`)
+  })
+
+  tool('search', 'Sucht in allen Werkzeugen, auf die du Zugriff hast (Titel und Inhalt, ohne Groß-/Kleinschreibung). Gibt Treffer mit Ausschnitt zurück.', {
+    query: z.string().min(2), kind: KIND.optional()
+  }, async ({ query, kind }) => {
+    const q = query.toLowerCase()
+    const hits = []
+    for (const m of docs.listDocs(actor)) {
+      if (kind && docs.kindOf(m) !== kind) continue
+      const inTitle = m.title.toLowerCase().includes(q)
+      let text = ''
+      try {
+        const room = docs.getRoom(m.id)
+        if (room.kind === 'sheet') text = Object.entries(room.cells.toJSON()).map(([k, v]) => `${k}: ${v}`).join(' · ')
+        else if (room.kind === 'slides') text = room.slides.toArray().map((sl, i) => `Folie ${i + 1}: ${[sl.get('title'), sl.get('body'), sl.get('body2'), sl.get('notes')].filter(Boolean).join(' – ')}`).join(' · ')
+        else text = room.text.toString()
+      } catch {}
+      const i = text.toLowerCase().indexOf(q)
+      if (!inTitle && i < 0) continue
+      const snip = i < 0 ? '' : (i > 60 ? '…' : '') + text.slice(Math.max(0, i - 60), i + q.length + 80).replace(/\s+/g, ' ') + '…'
+      hits.push({ id: m.id, art: docs.kindOf(m), titel: m.title, ausschnitt: snip, link: link(m.id) })
+      if (hits.length >= 25) break
+    }
+    return ok(hits.length ? hits : `Nichts gefunden für „${query}“.`)
+  })
+
+  tool('copy', 'Kopiert ein Werkzeug als Vorlage (Blaupause): neuer Besitzer ist die Person, für die du arbeitest. Bei Apps wird nur der Code kopiert, nicht die gespeicherten Daten.', {
+    id: z.string(), title: z.string().optional()
+  }, async ({ id, title }) => {
+    const src = need(id)
+    const meta = docs.copyDoc(actor, id, title || `${src.title} (Kopie)`)
+    return opened(meta, JSON.stringify({ id: meta.id, art: docs.kindOf(meta), link: link(meta.id), kopie_von: id }, null, 2))
+  }, withUi)
+
+  tool('activity', 'Protokoll: welche Agenten und Apps zuletzt etwas geändert haben (wer, für wen, welches Werkzeug, wann). Optional nur für ein Dokument.', {
+    id: z.string().optional(), limit: z.number().int().min(1).max(200).optional()
+  }, async ({ id, limit }) => {
+    if (id) need(id)
+    const rows = audit.recent({ doc: id, forPerson: id ? undefined : principal?.id, limit: limit || 30 })
+    return ok(rows.map(e => ({ wann: new Date(e.at).toISOString(), wer: e.actorName, fuer: e.forName, werkzeug: e.tool, dokument: e.doc, ueber: e.via, ok: e.ok, ...(e.note ? { fehler: e.note } : {}) })))
   })
 
   tool('share', 'Teilt ein Werkzeug (nur wenn die Person, für die du arbeitest, es besitzt): für alle im Team oder mit einer Person per E-Mail.', {

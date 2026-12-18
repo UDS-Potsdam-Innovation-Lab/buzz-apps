@@ -71,6 +71,18 @@ export function createDoc (actor, title, initial = '', kind = 'text') {
   return db().docs[id]
 }
 
+// Kopie als Vorlage (Blaupause): Inhalt ja, App-Daten, Kommentare und Freigaben nein
+export function copyDoc (actor, id, title) {
+  const src = db().docs[id]
+  const room = getRoom(id)
+  let data = serialize(room)
+  if (room.kind === 'slides') data = JSON.stringify(JSON.parse(data).map(({ id: _, ...s }) => s))
+  const meta = createDoc(actor, title, data, kindOf(src))
+  meta.copiedFrom = id
+  save()
+  return meta
+}
+
 export function deleteDoc (id) {
   const room = rooms.get(id)
   if (room) { for (const c of room.conns.keys()) c.close(4404, 'gelöscht'); rooms.delete(id) }

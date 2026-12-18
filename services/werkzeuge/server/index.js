@@ -1,4 +1,5 @@
 import http from 'node:http'
+import fs from 'node:fs'
 import express from 'express'
 import cookieParser from 'cookie-parser'
 import { WebSocketServer } from 'ws'
@@ -11,6 +12,7 @@ import * as docs from './docs.js'
 import { buildServer } from './mcp.js'
 import * as kv from './kv.js'
 import * as pages from './pages.js'
+import * as audit from './audit.js'
 
 const PORT = Number(process.env.PORT || 3000)
 const URL_ = auth.PUBLIC_URL
@@ -132,6 +134,7 @@ function renderHome (req, res, extra = {}) {
     me,
     docs: docs.listDocs(me).map(m => ({ ...m, ownerName: person(m.owner)?.name, here: docs.presence(m.id) })),
     grants: auth.listGrants(me.id),
+    activity: audit.recent({ forPerson: me.id, limit: 12 }).map(e => ({ ...e, docTitle: docs.getMeta(e.doc)?.title })),
     people: me.admin ? humans() : null,
     ms: auth.msEnabled(),
     ...extra
@@ -196,6 +199,19 @@ function docAccess (req, res, id) {
   return { meta, who }
 }
 
+// Als Vorlage kopieren (Blaupause)
+app.post('/d/:id/copy', needLogin, form, sameOrigin, (req, res) => {
+  const meta = docs.getMeta(req.params.id)
+  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist nicht mit dir geteilt.'))
+  const m = docs.copyDoc(req.person, meta.id, `${meta.title} (Kopie)`)
+  res.redirect(303, `/d/${m.id}`)
+})
+
+// Hilfe und Kommandozeile (öffentlich)
+app.get('/hilfe', (req, res) => res.send(pages.help({ me: auth.currentPerson(req) })))
+const CLI = fs.readFileSync(new URL('../dist/cli.mjs', import.meta.url), 'utf8').replace('__PUBLIC_URL__', URL_)
+app.get('/cli.mjs', (req, res) => res.type('text/javascript; charset=utf-8').set('Cache-Control', 'no-cache').send(CLI))
+
 app.get('/d/:id', needLogin, (req, res) => {
   const meta = docs.getMeta(req.params.id)
   if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist nicht mit dir geteilt.'))
@@ -230,6 +246,10 @@ app.options(/^\/(d|api)\//, cors)
 app.get('/d/:id/versions', cors, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
   res.json(docs.versions(a.meta.id).reverse().map(v => ({ v: v.v, at: v.at, by: v.by, note: v.note, text: v.text })))
+})
+app.get('/d/:id/activity', cors, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  res.json(audit.recent({ doc: a.meta.id, limit: 40 }).map(e => ({ at: e.at, who: e.actorName, kind: e.kind, for: e.forName, tool: e.tool, via: e.via, ok: e.ok })))
 })
 app.post('/d/:id/restore', cors, textJson, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
@@ -268,6 +288,7 @@ app.post('/api/llm', cors, textJson, async (req, res) => {
   const used = (llmUse.get(key) || 0) + 1
   if (used > Number(process.env.LLM_PER_HOUR || 30)) return res.status(429).json({ error: 'Zu viele KI-Aufrufe in dieser Stunde.' })
   llmUse.set(key, used)
+  audit.log(a.who, { tool: 'llm', doc: a.meta.id, via: 'app' })
   const messages = Array.isArray(b.messages) ? b.messages.slice(-20) : [{ role: 'user', content: String(b.prompt || '').slice(0, 20000) }]
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -285,7 +306,7 @@ app.post('/api/llm', cors, textJson, async (req, res) => {
 app.post('/api/tool', cors, textJson, async (req, res) => {
   const b = body(req)
   const a = docAccess(req, res, String(b.doc || '')); if (!a) return
-  const t = buildServer(a.who).handlers[String(b.name)]
+  const t = buildServer(a.who, { via: 'app' }).handlers[String(b.name)]
   if (!t || ['share', 'open', 'whoami'].includes(b.name)) return res.status(404).json({ error: `Unbekanntes Tool ${b.name}` })
   const r = await t(b.args || {})
   res.json({ text: r.content?.[0]?.text ?? '', isError: !!r.isError })

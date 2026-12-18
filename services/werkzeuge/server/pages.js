@@ -21,6 +21,7 @@ const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype
 const top = (me, extra = '') => `<header class="top">
   <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow">Prototyp</span></a>
   <div class="spacer"></div>${extra}
+  <a class="btn ghost small" href="/hilfe"><span class="hide-narrow">Einbinden &amp; </span>Hilfe</a>
   ${me ? `<span class="me">${avatar(me)} <span class="hide-narrow">${esc(me.name)}</span></span>
   <form method="post" action="/logout"><button class="btn ghost small">Abmelden</button></form>` : ''}
 </header>`
@@ -64,7 +65,7 @@ export const consent = ({ me, reqId, client }) => layout('Zugriff erlauben', `${
   <p class="muted small">Du kannst den Zugriff jederzeit in der Übersicht unter „Agenten verbinden“ entziehen.</p>
 </form></main>`)
 
-export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
+export function home ({ me, docs, grants, people, ms, newKey, newLink, activity = [] }) {
   const KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
   const tiles = docs.map(d => { const k = KIND[d.kind] || KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}">
       <div class="tile-top"><span class="kind-badge k-${esc(d.kind || 'text')}" title="${k[1]}">${k[0]}</span><span class="muted small">${k[1]}</span></div>
@@ -88,15 +89,17 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
     <h2>Agenten verbinden</h2>
     <div class="cols">
       <div class="card">
-        <h3>Claude Code, Claude Desktop und andere MCP-Programme</h3>
-        <p class="muted small">Anmeldung läuft über dieses Fenster; du erlaubst den Zugriff einmal.</p>
-        <pre><code>claude mcp add --transport http werkzeuge ${esc(mcpUrl)}</code></pre>
-        <p class="muted small">Danach in Claude Code <code>/mcp</code> → „werkzeuge“ → Anmelden.</p>
+        <h3>Claude, Nod und andere MCP-Programme</h3>
+        <p class="muted small">Adresse für jedes MCP-Programm. Die Anmeldung läuft über dieses Fenster, du erlaubst den Zugriff einmal.</p>
+        <pre><code>${esc(mcpUrl)}</code></pre>
+        <p><a class="btn small" href="/hilfe">Anleitungen für Claude, Nod und Kommandozeile</a></p>
       </div>
       <div class="card">
         <h3>Agenten-Schlüssel (für Buzz-Agenten und Skripte)</h3>
         ${newKey ? `<div class="notice"><b>Schlüssel für ${esc(newKey.name)}</b>, wird nur jetzt angezeigt:
-          <pre><code>claude mcp add --transport http werkzeuge ${esc(mcpUrl)} --header "Authorization: Bearer ${esc(newKey.key)}"</code></pre></div>` : ''}
+          <pre><code>${esc(newKey.key)}</code></pre>
+          <p class="small">Claude Code: <code>claude mcp add --transport http collabhub ${esc(mcpUrl)} --header "Authorization: Bearer ${esc(newKey.key)}"</code></p>
+          <p class="small">Kommandozeile: <code>collabhub login ${esc(newKey.key)}</code></p></div>` : ''}
         <form class="inline" method="post" action="/keys"><input name="name" placeholder="Name, z. B. Infra" required maxlength="60"><button class="btn">Schlüssel erzeugen</button></form>
       </div>
     </div>
@@ -104,6 +107,14 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
       <h3>Zugriffe in deinem Namen</h3>
       ${grants.length ? `<table><tbody>${grants.map(g => `<tr><td>${esc(g.agent)}</td><td class="muted small">${g.type === 'key' ? 'Schlüssel' : 'Anmeldung (OAuth)'}</td><td class="muted small">${g.created ? when(g.created) : ''}</td>
         <td><form method="post" action="/keys/revoke"><input type="hidden" name="id" value="${esc(g.id)}"><button class="btn ghost small">Entziehen</button></form></td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch keine.</p>'}
+    </div>
+  </section>
+
+  <section id="aktivitaet">
+    <h2>Protokoll</h2>
+    <div class="card">
+      <p class="muted small">Was Agenten und Apps in deinem Namen geändert haben. Lesen wird nicht protokolliert.</p>
+      ${activity.length ? `<table><tbody>${activity.map(e => `<tr><td class="muted small">${when(e.at)}</td><td>${esc(e.actorName)}${e.via === 'app' ? ' <span class="badge">App</span>' : ''}</td><td><code>${esc(e.tool)}</code>${e.ok ? '' : ' <span class="error small">fehlgeschlagen</span>'}</td><td class="small">${e.doc && e.docTitle ? `<a href="/d/${esc(e.doc)}">${esc(e.docTitle)}</a>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts.</p>'}
     </div>
   </section>
 
@@ -118,4 +129,94 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
 
 export function editor ({ title, cfg }) {
   return layout(title, '<div id="root" class="root"></div>', { bodyClass: 'full', script: `<script>window.WK=${json(cfg)}</script><script type="module" src="/static/editor.js?v=${V}"></script>` })
+}
+
+// ---------- Hilfe: Einbinden in Claude, Nod, Kommandozeile ----------
+const TOOLS = [
+  ['whoami', 'als wer der Agent arbeitet und für wen', 'liest'],
+  ['list', 'Werkzeuge auflisten, optional nach Art', 'liest'],
+  ['search', 'Volltextsuche über alles, worauf du Zugriff hast', 'liest'],
+  ['read', 'Inhalt, offene Kommentare, wer gerade da ist', 'liest'],
+  ['open', 'Werkzeug live im Chat anzeigen (MCP App)', 'liest'],
+  ['create', 'Text, Tabelle, Folien oder App anlegen', 'ändert'],
+  ['copy', 'als Vorlage kopieren (Blaupause)', 'ändert'],
+  ['write / edit', 'Text oder App-Code ersetzen bzw. gezielt ändern', 'ändert'],
+  ['replace_section / insert', 'Abschnitt unter einer Überschrift ersetzen, Markdown einfügen', 'ändert'],
+  ['sheet_set', 'Zellen und Formeln setzen (SUMME, WENN, ZÄHLENWENN …)', 'ändert'],
+  ['slides_edit', 'Folien anlegen, ändern, verschieben, löschen', 'ändert'],
+  ['app_data', 'gemeinsamen Speicher einer App lesen oder setzen', 'liest/ändert'],
+  ['comment', 'Kommentar an eine Stelle hängen', 'ändert'],
+  ['history / restore', 'Versionen ansehen und wiederherstellen', 'liest/ändert'],
+  ['activity', 'Protokoll: welche Agenten was geändert haben', 'liest'],
+  ['share', 'für das Team oder eine Person freigeben', 'ändert']
+]
+export function help ({ me }) {
+  const mcp = `${PUBLIC_URL}/mcp`
+  const step = (n, t) => `<li><span class="nr">${n}</span><div>${t}</div></li>`
+  return layout('Einbinden & Hilfe', `${top(me)}
+<main class="help">
+  <div class="hero"><span class="badge">Einbinden</span><h1>KI-CollabHub mit deinem Agenten</h1>
+    <p class="muted">Ein MCP-Server für alle Agenten: Claude, Nod, eigene Skripte. Jeder Agent arbeitet im Namen einer Person, mit genau ihren Rechten, und ist in den Dokumenten mit Namen sichtbar.</p>
+    <div class="row" style="justify-content:center"><code class="pill-code">${esc(mcp)}</code></div>
+  </div>
+
+  <nav class="chips toc"><a class="chip" href="#claude">Claude (App &amp; Web)</a><a class="chip" href="#code">Claude Code</a><a class="chip" href="#nod">Nod</a><a class="chip" href="#cli">Kommandozeile</a><a class="chip" href="#andere">Andere Programme</a><a class="chip" href="#werkzeuge">Werkzeuge</a><a class="chip" href="#sicherheit">Sicherheit</a></nav>
+
+  <section id="claude"><h2>Claude Desktop und claude.ai</h2><div class="card"><ol class="steps">
+    ${step(1, 'In Claude <b>Einstellungen → Konnektoren</b> öffnen und <b>Benutzerdefinierten Konnektor hinzufügen</b> wählen. In Team- und Enterprise-Organisationen macht das eine Person mit Admin-Rechten einmal für alle (<b>Organisationseinstellungen → Konnektoren</b>).')}
+    ${step(2, `Name <b>KI-CollabHub</b>, URL <code>${esc(mcp)}</code>. Client-ID und Secret leer lassen.`)}
+    ${step(3, '<b>Verbinden</b> klicken. Es öffnet sich dieses Fenster: anmelden, Agentennamen prüfen, <b>Erlauben</b>.')}
+    ${step(4, 'Im Chat über das Werkzeug-Symbol „KI-CollabHub“ einschalten. Probier: <i>„Leg im CollabHub eine Tabelle mit unserem Budget an und öffne sie.“</i> Claude zeigt das Werkzeug dann direkt im Chat (MCP App), du kannst mittippen.')}
+  </ol><p class="muted small">Lesende Werkzeuge sind als „nur lesen“ markiert. Du kannst sie in Claude auf „Immer erlauben“ stellen und Änderungen weiter einzeln bestätigen.</p></div></section>
+
+  <section id="code"><h2>Claude Code</h2><div class="card">
+    <pre><code>claude mcp add --transport http collabhub ${esc(mcp)}</code></pre>
+    <p class="small">Danach in Claude Code <code>/mcp</code> → <b>collabhub</b> → <b>Authenticate</b>. Für Server, CI oder Buzz-Agenten ohne Browser einen Agenten-Schlüssel nutzen (Startseite → Agenten verbinden):</p>
+    <pre><code>claude mcp add --transport http collabhub ${esc(mcp)} \\
+  --header "Authorization: Bearer $COLLABHUB_KEY"</code></pre>
+    <p class="small">Als Projektdatei <code>.mcp.json</code> (der Schlüssel kommt aus der Umgebung, nicht ins Repo):</p>
+    <pre><code>{ "mcpServers": { "collabhub": { "type": "http", "url": "${esc(mcp)}",
+  "headers": { "Authorization": "Bearer \${COLLABHUB_KEY}" } } } }</code></pre>
+  </div></section>
+
+  <section id="nod"><h2>Nod (n8n)</h2><div class="card"><ol class="steps">
+    ${step(1, 'In Nod <b>Apps</b> öffnen und <b>Connect MCP</b> wählen.')}
+    ${step(2, `Name z. B. <b>KI-CollabHub</b>, Server-URL <code>${esc(mcp)}</code>.`)}
+    ${step(3, '<b>Browser sign-in</b> wählen (Client-ID leer lassen, Nod registriert sich selbst) und hier erlauben. Alternativ <b>Access token</b> mit einem Agenten-Schlüssel von der Startseite.')}
+    ${step(4, 'Jede ändernde Aktion geht in Nod zusätzlich durch dessen Trust-Check, hier landet sie im Protokoll.')}
+  </ol></div></section>
+
+  <section id="cli"><h2>Kommandozeile</h2><div class="card">
+    <p class="small">Ein kleines Programm ohne Abhängigkeiten (Node 18 oder neuer). Gut für Skripte, Cronjobs und Agenten, die lieber Shell als MCP sprechen.</p>
+    <pre><code>curl -fsSL ${esc(PUBLIC_URL)}/cli.mjs -o ~/.local/bin/collabhub && chmod +x ~/.local/bin/collabhub
+collabhub login wk_…            # Agenten-Schlüssel von der Startseite
+collabhub list
+collabhub search Budget
+cat notizen.md | collabhub new text "Notizen aus dem Termin"
+collabhub call sheet_set '{"id":"…","cells":{"B6":"=SUMME(B2:B5)"}}'
+collabhub tools                 # alle Werkzeuge mit Beschreibung</code></pre>
+    <p class="small">Ohne Programm, direkt per HTTP (JSON-RPC):</p>
+    <pre><code>curl -s ${esc(mcp)} -H "Authorization: Bearer $COLLABHUB_KEY" \\
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list","arguments":{}}}'</code></pre>
+  </div></section>
+
+  <section id="andere"><h2>Andere Programme</h2><div class="card">
+    <p class="small">Alles, was MCP über HTTP („Streamable HTTP“) spricht, funktioniert: Cursor, VS Code, ChatGPT-Konnektoren, n8n (MCP Client Tool), eigene Agenten mit dem MCP-SDK. Anmeldung per OAuth 2.1 mit dynamischer Registrierung und PKCE, oder per <code>Authorization: Bearer</code> mit Agenten-Schlüssel.</p>
+    <p class="small">Zum Ausprobieren: <code>npx @modelcontextprotocol/inspector</code>, Transport „Streamable HTTP“, URL wie oben.</p>
+  </div></section>
+
+  <section id="werkzeuge"><h2>Werkzeuge</h2><div class="card"><table><tbody>
+    ${TOOLS.map(([n, d, k]) => `<tr><td><code>${n}</code></td><td class="small">${d}</td><td><span class="badge">${k}</span></td></tr>`).join('')}
+  </tbody></table>
+  <p class="muted small">Apps (wie Claude-Artefakte) können dieselben Werkzeuge nutzen: <code>werkzeuge.tools.call(name, args)</code>, mit den Rechten der Person, die die App gerade benutzt. Ändernde Aufrufe bestätigt die Person einzeln.</p></div></section>
+
+  <section id="sicherheit"><h2>Sicherheit, wie bei Cloudflare OS</h2><div class="card"><ul class="small">
+    <li><b>Im Namen einer Person:</b> jeder Agent hat höchstens die Rechte seiner Person und ist in Dokumenten als „Agent für …“ sichtbar.</li>
+    <li><b>Geteilte Apps nutzen die Rechte der Betrachtenden</b>, nicht die der Erstellenden. Tool-Zugriff einer App wird einmal erlaubt, jede Änderung einzeln bestätigt.</li>
+    <li><b>Keine Geheimnisse beim Agenten:</b> Zugänge liegen beim Server. Apps laufen abgeschottet, ohne Netzwerk nach außen.</li>
+    <li><b>Protokoll:</b> jede ändernde Aktion von Agenten und Apps wird festgehalten (Startseite und Versionen-Leiste im Dokument).</li>
+    <li><b>Entziehen:</b> Zugriffe und Schlüssel jederzeit auf der Startseite unter „Zugriffe in deinem Namen“.</li>
+  </ul></div></section>
+</main>`)
 }

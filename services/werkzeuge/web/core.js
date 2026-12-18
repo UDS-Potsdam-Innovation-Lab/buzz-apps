@@ -84,7 +84,8 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
           <button class="btn primary small">Kommentieren</button></form>
         <div id="clist" class="stack"></div>
       </section>
-      <section data-p="versions" hidden><h3>Versionen</h3><div id="vlist" class="stack"></div></section>
+      <section data-p="versions" hidden><h3>Versionen</h3><div id="vlist" class="stack"></div>
+        <h3 class="mt">Protokoll der Agenten und Apps</h3><div id="alist" class="stack"></div></section>
       <section data-p="share" hidden></section>
     </aside>
   </div>`)
@@ -171,6 +172,10 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
       <details><summary class="small">Ansehen</summary><pre class="vtext">${esc(ctx.describe ? ctx.describe(v.text) : v.text)}</pre></details>
       <button class="btn ghost small" data-restore="${v.v}">Wiederherstellen</button>
     </div>`).join('') || '<p class="muted small">Noch keine Versionen.</p>'
+    try {
+      const acts = await (await api(cfg, `/d/${cfg.docId}/activity`)).json()
+      $('#alist', app).innerHTML = acts.map(e => `<div class="act small"><span class="muted">${when(e.at)}</span> <b>${esc(e.who)}</b>${e.for && e.for !== e.who ? ` <span class="muted">für ${esc(e.for)}</span>` : ''} · <code>${esc(e.tool)}</code>${e.via === 'app' ? ' <span class="badge">App</span>' : ''}${e.ok ? '' : ' <span class="error">fehlgeschlagen</span>'}</div>`).join('') || '<p class="muted small">Noch keine Aktionen von Agenten oder Apps.</p>'
+    } catch {}
   }
   vlist.addEventListener('click', async e => {
     const b = e.target.closest('[data-restore]')
@@ -192,7 +197,8 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
         ${(sh.candidates || []).length ? `<form method="post" action="${action}" class="row"><select name="add">${sh.candidates.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small">Hinzufügen</button></form>` : ''}
         <p class="muted small">Agenten arbeiten im Auftrag einer Person und haben deren Rechte.</p>
         <form method="post" action="${action}" id="delform"><input type="hidden" name="delete" value="1"><button class="btn danger small" type="button" id="delbtn">Löschen</button></form>`
-      : `<p class="muted small">${sh.team ? 'Für alle im Team sichtbar.' : 'Mit dir geteilt.'}</p>`)
+      : `<p class="muted small">${sh.team ? 'Für alle im Team sichtbar.' : 'Mit dir geteilt.'}</p>`) +
+      `<form method="post" action="/d/${esc(cfg.docId)}/copy" class="stack mt"><h3>Als Vorlage nutzen</h3><p class="muted small">Legt eine eigene Kopie an, die dir gehört. Bei Apps wird nur der Code kopiert, nicht die gespeicherten Daten.</p><button class="btn small">Als Vorlage kopieren</button></form>`
     const del = $('#delbtn', s)
     if (del) del.onclick = () => { if (del.dataset.armed === '1') $('#delform', s).submit(); else { del.dataset.armed = '1'; del.textContent = 'Wirklich löschen? Nochmal klicken' } }
   }
