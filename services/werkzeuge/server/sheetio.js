@@ -50,10 +50,8 @@ const safeSheetName = t => (String(t).replace(/[\\/?*[\]:]/g, ' ').trim() || 'Ta
 
 // Liest xlsx, xls, ods oder csv. Ergebnis: { cells, sheets: [Namen], sheet: genutztes Blatt, notes: [Hinweise] }
 export function fromFile (buf, name = '', sheetName) {
-  const isCsv = /\.(csv|tsv|txt)$/i.test(name)
-  const wb = isCsv
-    ? XLSX.read(stripBom(buf.toString('utf8')), { type: 'string', raw: true, FS: detectDelimiter(buf.toString('utf8')) })
-    : XLSX.read(buf, { type: 'buffer', cellFormula: true, cellNF: true, cellDates: false })
+  if (/\.(csv|tsv|txt)$/i.test(name)) return fromCsv(buf.toString('utf8'))
+  const wb = XLSX.read(buf, { type: 'buffer', cellFormula: true, cellNF: true, cellDates: false })
   const sheet = sheetName && wb.SheetNames.includes(sheetName) ? sheetName : wb.SheetNames[0]
   const ws = wb.Sheets[sheet]
   const notes = []
@@ -82,4 +80,37 @@ function detectDelimiter (text) {
   const counts = [';', ',', '\t'].map(d => [d, line.split(d).length])
   counts.sort((a, b) => b[1] - a[1])
   return counts[0][1] > 1 ? counts[0][0] : ','
+}
+
+// CSV selbst lesen: Anführungszeichen nach RFC 4180; eine Formel mit offenen Klammern
+// (z. B. =WENN(A1>1;"ja";"nein") in einer Datei mit ";") wird über Trennzeichen hinweg zusammengehalten.
+export function fromCsv (text) {
+  text = stripBom(text)
+  const d = detectDelimiter(text)
+  const rows = []; let row = []; let cell = ''; let q = false; let depth = 0; let inStr = false
+  const endCell = () => { row.push(cell); cell = ''; depth = 0; inStr = false }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++ } else q = false } else cell += ch; continue }
+    if (ch === '"' && cell === '') { q = true; continue }
+    if (cell.startsWith('=') || (cell === '' && ch === '=')) {
+      if (ch === '"') inStr = !inStr
+      else if (!inStr && ch === '(') depth++
+      else if (!inStr && ch === ')') depth = Math.max(0, depth - 1)
+      if ((depth > 0 || inStr) && ch === d) { cell += ch; continue }
+    }
+    if (ch === d) { endCell(); continue }
+    if (ch === '\r') continue
+    if (ch === '\n') { endCell(); rows.push(row); row = []; continue }
+    cell += ch
+  }
+  if (cell !== '' || row.length) { endCell(); rows.push(row) }
+  const cells = {}; const notes = []; let n = 0
+  rows.forEach((r, ri) => r.forEach((v, ci) => {
+    if (v === '') return
+    if (++n > MAX_IMPORT_CELLS) return
+    cells[colName(ci) + (ri + 1)] = v
+  }))
+  if (n > MAX_IMPORT_CELLS) notes.push(`Nur die ersten ${MAX_IMPORT_CELLS} Zellen übernommen.`)
+  return { cells, sheets: ['CSV'], sheet: 'CSV', notes }
 }
