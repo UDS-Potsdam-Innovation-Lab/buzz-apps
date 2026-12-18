@@ -1,6 +1,6 @@
 // App-Rechte: was eine App darf. Die Besitzer:in legt sie fest, der Server erzwingt sie.
 // tools: none (keine Werkzeuge) | read (nur lesende) | write (auch ändernde, jede Änderung bestätigt die Person)
-export const READ_TOOLS = ['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table', 'export_slides']
+export const READ_TOOLS = ['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table', 'export_slides', 'app_guide']
 export const WRITE_TOOLS = ['create', 'copy', 'write', 'edit', 'replace_section', 'insert', 'sheet_set', 'slides_edit', 'app_data', 'comment', 'restore', 'rename', 'import_table', 'import_slides']
 export const DEFAULT_POLICY = { tools: 'write', deny: [], llm: true, mine: true, shared: 'rw' }
 export const policyOf = meta => ({ ...DEFAULT_POLICY, ...(meta?.policy || {}) })

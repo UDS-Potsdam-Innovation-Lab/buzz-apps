@@ -29,7 +29,7 @@ Repo: https://github.com/n8n-io/nod · zuletzt verglichen: `914cebaa07` (2026-12
 |---|---|---|---|
 | PPTX im Browser lesen und zeichnen | `src/web/components/attachment-slides.tsx` | Folien-Import `server/slidesio.js` (fromPptx, serverseitig) | nachgebaut |
 | xlsx/csv-Import, Format- und Datumserkennung, Warnung bei nicht unterstützten Teilen | `src/web/lib/sheet-edit.ts`, `src/web/lib/convert.tsx` | `server/sheetio.js` (gleiche Bibliothek @e965/xlsx, Trennzeichen-Erkennung) | nachgebaut |
-| Regeln und Vorlage für HTML-Seiten von Agenten | `src/runtime/skills/artifacts/references/pages.md` | MCP-Anweisungen für Art „app“ | Kandidat |
+| Regeln und Vorlage für HTML-Seiten von Agenten | `src/runtime/skills/artifacts/references/pages.md` | `shared/app-guide.js` (Tool app_guide, Grundgerüst neuer Apps) | nachgebaut |
 | Artefakte mit Versionen, gleicher Pfad = neue Version | `src/server/artifacts.ts` | Versionen je Dokument | nachgebaut |
 
 ## MCP Apps (Spezifikation 2026-01-26)

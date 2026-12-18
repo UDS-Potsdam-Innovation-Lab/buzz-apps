@@ -15,6 +15,7 @@ import * as pages from './pages.js'
 import * as audit from './audit.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
+import { APP_BASE } from '../shared/app-guide.js'
 import { policyOf, toolBlocked, DEFAULT_POLICY } from '../shared/policy.js'
 
 const PORT = Number(process.env.PORT || 3000)
@@ -151,28 +152,7 @@ app.post('/docs', needLogin, form, sameOrigin, (req, res) => {
   const m = docs.createDoc(req.person, t, initial, kind)
   res.redirect(`/d/${m.id}`)
 })
-const STARTER_APP = t => `<!doctype html>
-<html lang="de">
-<head>
-<meta name="collabhub-tools" content="list,read">
-<style>
-  body { font-family: system-ui, sans-serif; margin: 24px; }
-  button { font: inherit; padding: 8px 16px; border-radius: 999px; border: 1px solid #ccc; cursor: pointer; }
-</style>
-</head>
-<body>
-<h1>${t.replace(/[<&]/g, '')}</h1>
-<p>Gemeinsamer Zähler: <b id="n">0</b></p>
-<button id="plus">+1</button>
-<script>
-  const show = v => document.getElementById('n').textContent = v ?? 0
-  collabhub.get('zaehler').then(show)
-  collabhub.onChange((k, v) => k === 'zaehler' && show(v))
-  document.getElementById('plus').onclick = async () => collabhub.set('zaehler', ((await collabhub.get('zaehler')) || 0) + 1)
-</script>
-</body>
-</html>
-`
+const STARTER_APP = t => APP_BASE(t)
 
 // Akteur für API-Aufrufe: Browser-Sitzung oder Einbett-Schlüssel (MCP App, nur für dieses Dokument)
 const cors = (req, res, next) => {

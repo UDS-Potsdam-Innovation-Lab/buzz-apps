@@ -2,6 +2,13 @@
 // art: neu | besser | behoben
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Bessere Apps',
+    punkte: [
+      ['neu', 'Leitfaden für Agenten (Werkzeug app_guide): was in Apps geht, die Schnittstelle collabhub und Gestaltungsregeln. Nach dem Vorbild von nod.'],
+      ['besser', 'Neue Apps starten mit einem Grundgerüst in hell und dunkel im Stil des Hubs, das auch schmal neben dem Chat funktioniert.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'PowerPoint',
     punkte: [
       ['neu', 'Folien als PowerPoint herunterladen („↓ pptx“). Renderer aus Cloudflare OS.'],

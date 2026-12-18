@@ -9,6 +9,7 @@ import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
+import { APP_BASE, APP_GUIDE } from '../shared/app-guide.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
 const fail = (msg) => ({ content: [{ type: 'text', text: msg }], isError: true })
@@ -22,7 +23,7 @@ const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
   sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Export/Import mit export_table/import_table.',
   slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
-  app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Ändern mit write oder edit.'
+  app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Vor dem Bauen app_guide lesen (Regeln + Grundgerüst hell/dunkel). Ändern mit write oder edit.'
 }
 
 // ---------- Hilfen ----------
@@ -80,7 +81,7 @@ function view () {
 }
 
 // Nur lesende Werkzeuge: Clients dürfen sie ohne Rückfrage erlauben, sie landen nicht im Protokoll
-const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table', 'export_slides'])
+const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table', 'export_slides', 'app_guide'])
 const DESTRUCTIVE = new Set(['write', 'restore'])
 
 export function buildServer (actor, { via = 'mcp' } = {}) {
@@ -156,7 +157,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     if (kind === 'text') initial = markdown || `# ${title}\n\n`
     if (kind === 'sheet') initial = Object.fromEntries(Object.entries(cells || {}).map(([k, v]) => [k.toUpperCase(), String(v)]))
     if (kind === 'slides') initial = (slides?.length ? slides : [{ layout: 'title', title }]).map(s => ({ ...s, id: undefined }))
-    if (kind === 'app') initial = html || `<!doctype html>\n<html><body>\n<h1>${title}</h1>\n</body></html>\n`
+    if (kind === 'app') initial = html || APP_BASE(title)
     if (kind === 'slides') initial = JSON.stringify(initial.map(({ id, ...s }) => s))
     const meta = docs.createDoc(actor, title, initial, kind)
     if (fuer_alle) { meta.team = true; save() }
@@ -283,6 +284,9 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     const meta = docs.createDoc(actor, title, JSON.stringify(d.slides), 'slides')
     return opened(meta, JSON.stringify({ id: meta.id, art: 'slides', link: link(meta.id), folien: d.slides.length, hinweise: d.notes }, null, 2))
   }, withUi)
+
+  tool('app_guide', 'Leitfaden für Apps (Art app): was die abgeschottete Umgebung erlaubt, die Schnittstelle collabhub.*, Gestaltungsregeln und ein Grundgerüst (HTML, hell/dunkel) zum Weiterbauen. Vor dem Bauen einer App lesen.', {}, async () =>
+    ok(`${APP_GUIDE}\n## Grundgerüst\n\n\`\`\`html\n${APP_BASE('Titel')}\`\`\`\n`))
 
   // ---------- Folien ----------
   const slide = z.object({

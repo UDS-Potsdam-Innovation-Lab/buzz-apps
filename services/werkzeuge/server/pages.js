@@ -158,6 +158,7 @@ const TOOLS = [
   ['export_table', 'Tabelle als CSV, Links für xlsx/csv', 'liest'],
   ['import_table', 'Tabelle aus CSV oder xlsx anlegen', 'ändert'],
   ['export_slides / import_slides', 'Folien als PowerPoint exportieren bzw. aus pptx anlegen', 'liest/ändert'],
+  ['app_guide', 'Leitfaden und Grundgerüst für Apps', 'liest'],
   ['share', 'für das Team oder eine Person freigeben', 'ändert']
 ]
 export function help ({ me }) {
