@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { PUBLIC_URL } from './auth.js'
-import { heroArt, kindArt, emptyArt, plugArt } from '../shared/art.js'
+import { heroArt, kindArt, emptyArt, plugArt, whoArt } from '../shared/art.js'
 
 // Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
 const V = (() => { try { const h = crypto.createHash('sha1'); for (const f of ['app.css', 'editor.js']) h.update(fs.readFileSync(new URL('../dist/' + f, import.meta.url))); return h.digest('hex').slice(0, 10) } catch { return String(Date.now()) } })()
@@ -114,8 +114,8 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink, activity 
   <section id="aktivitaet">
     <h2>Protokoll</h2>
     <div class="card">
-      <p class="muted small">Was Agenten und Apps in deinem Namen geändert haben. Lesen wird nicht protokolliert.</p>
-      ${activity.length ? `<table><tbody>${activity.map(e => `<tr><td class="muted small">${when(e.at)}</td><td>${esc(e.actorName)}${e.via === 'app' ? ' <span class="badge">App</span>' : ''}</td><td><code>${esc(e.tool)}</code>${e.ok ? '' : ' <span class="error small">fehlgeschlagen</span>'}</td><td class="small">${e.doc && e.docTitle ? `<a href="/d/${esc(e.doc)}">${esc(e.docTitle)}</a>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts.</p>'}
+      <p class="muted small">Wer was geändert hat: ${whoArt('human', 22)} Mensch · ${whoArt('agent', 22)} Agent · ${whoArt('both', 22)} gemeinsam (Agent arbeitet, während ein Mensch im Dokument ist, oder ein Mensch über die App im Agenten-Chat). Lesen wird nicht protokolliert.</p>
+      ${activity.length ? `<table><tbody>${activity.map(e => `<tr><td class="who-cell">${whoArt(e.who, 30)}</td><td class="muted small">${when(e.at)}</td><td>${esc(e.actorName)}${e.kind === 'agent' && e.forName ? ` <span class="muted small">für ${esc(e.forName)}</span>` : ''}${e.via === 'app' || e.via === 'embed' ? ' <span class="badge">App</span>' : ''}</td><td><code>${esc(e.tool)}</code>${e.ok ? '' : ' <span class="error small">fehlgeschlagen</span>'}</td><td class="small">${e.doc && e.docTitle ? `<a href="/d/${esc(e.doc)}">${esc(e.docTitle)}</a>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch nichts.</p>'}
     </div>
   </section>
 

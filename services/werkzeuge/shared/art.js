@@ -27,7 +27,7 @@ const agent = (cls = ['m1', 'm2', 'm3', 'm4']) => {
     '<ellipse class="pf-eye" cx="-12" cy="-2" rx="5" ry="7"/><ellipse class="pf-eye" cx="12" cy="-2" rx="5" ry="7"/>'
 }
 // Mensch: gefaltete Papierfigur (Kopf + Oberkörper)
-const human = () => P('p1', '-18,-58 18,-58 26,-36 0,-22 -26,-36') + P('p2', '18,-58 26,-36 0,-22') +
+const human = () => P('w1', '-18,-58 18,-58 26,-36 0,-22 -26,-36') + P('w2', '18,-58 26,-36 0,-22') +
   P('w1', '-46,40 -30,-8 0,-16 30,-8 46,40') + P('w2', '0,-16 30,-8 46,40 0,40') + P('w3', '-30,-8 0,-16 -12,40 -46,40') +
   '<ellipse class="pf-eye" cx="-8" cy="-40" rx="3.2" ry="4.4"/><ellipse class="pf-eye" cx="8" cy="-40" rx="3.2" ry="4.4"/>'
 const plane = P('p1', '-40,16 42,-18 0,20') + P('p3', '0,20 42,-18 8,38') + P('p2', '0,20 8,38 -4,28')
@@ -50,3 +50,12 @@ export const heroArt = () => `<svg class="pf hero-art" viewBox="0 0 720 240" rol
 // Kleine Szene für leere Listen und Hilfe
 export const emptyArt = () => `<svg class="pf" viewBox="0 0 200 120" width="200" height="120" aria-hidden="true">${shadow(100, 112, 60)}<g transform="translate(60,46) scale(1.1)">${KIND_ART.text}</g><g class="float-b" transform="translate(140,44) scale(.6) rotate(-10)">${plane}</g></svg>`
 export const plugArt = () => `<svg class="pf" viewBox="0 0 160 120" width="120" height="90" aria-hidden="true">${shadow(80, 112, 50)}<g transform="translate(80,62) scale(.7)">${agent()}</g><g class="float-b" transform="translate(130,26) scale(.45) rotate(-12)">${plane}</g></svg>`
+
+// Wer hat geändert: Mensch, Agent oder beide gemeinsam (kleines Symbol fürs Protokoll)
+export const WHO_LABEL = { human: 'Mensch', agent: 'Agent', both: 'Mensch und Agent gemeinsam' }
+export const whoArt = (who, size = 26) => {
+  const inner = who === 'human' ? `<g transform="translate(32,41) scale(.52)">${human()}</g>`
+    : who === 'agent' ? `<g transform="translate(32,32) scale(.44)">${agent()}</g>`
+      : `<g transform="translate(21,41) scale(.42)">${human()}</g><g transform="translate(45,34) scale(.3)">${agent()}</g>`
+  return `<svg class="pf who who-${who}" viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="${WHO_LABEL[who] || ''}"><title>${WHO_LABEL[who] || ''}</title>${inner}</svg>`
+}

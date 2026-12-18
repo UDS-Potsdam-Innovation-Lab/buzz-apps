@@ -14,9 +14,9 @@ function load () {
   return cache
 }
 
-export function log (actor, { tool, doc, via = 'mcp', ok = true, note }) {
+export function log (actor, { tool, doc, via = 'mcp', ok = true, note, who }) {
   const p = principalOf(actor)
-  const e = { at: Date.now(), actor: actor.id, kind: actor.kind, for: p?.id, tool, doc, via, ok, ...(note ? { note: String(note).slice(0, 200) } : {}) }
+  const e = { at: Date.now(), actor: actor.id, kind: actor.kind, who: who || (actor.kind === 'agent' ? 'agent' : 'human'), for: p?.id, tool, doc, via, ok, ...(note ? { note: String(note).slice(0, 200) } : {}) }
   load().push(e)
   try {
     if (fs.existsSync(FILE) && fs.statSync(FILE).size > MAX) { fs.renameSync(FILE, FILE + '.1'); cache = [e] }
@@ -32,7 +32,7 @@ export function recent ({ forPerson, doc, limit = 50 } = {}) {
     const e = all[i]
     if (forPerson && e.for !== forPerson && e.actor !== forPerson) continue
     if (doc && e.doc !== doc) continue
-    out.push({ ...e, actorName: person(e.actor)?.name || '?', forName: person(e.for)?.name || '' })
+    out.push({ who: e.kind === 'agent' ? 'agent' : 'human', ...e, actorName: person(e.actor)?.name || '?', forName: person(e.for)?.name || '' })
   }
   return out
 }

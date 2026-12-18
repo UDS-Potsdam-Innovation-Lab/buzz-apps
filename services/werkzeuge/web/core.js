@@ -1,7 +1,7 @@
 // Gemeinsame Teile: Verbindung, Präsenz, Kommentare, Versionen, Kopfzeile.
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
-import { kindArt } from '../shared/art.js'
+import { kindArt, whoArt } from '../shared/art.js'
 
 // localStorage ist in abgeschotteten iframes (MCP App) gesperrt: dann nur im Speicher
 const mem = new Map()
@@ -86,7 +86,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
         <div id="clist" class="stack"></div>
       </section>
       <section data-p="versions" hidden><h3>Versionen</h3><div id="vlist" class="stack"></div>
-        <h3 class="mt">Protokoll der Agenten und Apps</h3><div id="alist" class="stack"></div></section>
+        <h3 class="mt">Protokoll</h3><div id="alist" class="stack"></div></section>
       <section data-p="share" hidden></section>
     </aside>
   </div>`)
@@ -175,7 +175,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
     </div>`).join('') || '<p class="muted small">Noch keine Versionen.</p>'
     try {
       const acts = await (await api(cfg, `/d/${cfg.docId}/activity`)).json()
-      $('#alist', app).innerHTML = acts.map(e => `<div class="act small"><span class="muted">${when(e.at)}</span> <b>${esc(e.who)}</b>${e.for && e.for !== e.who ? ` <span class="muted">für ${esc(e.for)}</span>` : ''} · <code>${esc(e.tool)}</code>${e.via === 'app' ? ' <span class="badge">App</span>' : ''}${e.ok ? '' : ' <span class="error">fehlgeschlagen</span>'}</div>`).join('') || '<p class="muted small">Noch keine Aktionen von Agenten oder Apps.</p>'
+      $('#alist', app).innerHTML = acts.map(e => `<div class="act small">${whoArt(e.by || (e.kind === 'agent' ? 'agent' : 'human'), 24)} <span class="muted">${when(e.at)}</span> <b>${esc(e.who)}</b>${e.for && e.for !== e.who ? ` <span class="muted">für ${esc(e.for)}</span>` : ''} · <code>${esc(e.tool)}</code>${e.via === 'app' || e.via === 'embed' ? ' <span class="badge">App</span>' : ''}${e.ok ? '' : ' <span class="error">fehlgeschlagen</span>'}</div>`).join('') || '<p class="muted small">Noch keine Aktionen von Agenten oder Apps.</p>'
     } catch {}
   }
   vlist.addEventListener('click', async e => {

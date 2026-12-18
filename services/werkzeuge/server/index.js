@@ -196,6 +196,7 @@ app.post('/d/:id/copy', needLogin, form, sameOrigin, (req, res) => {
   const meta = docs.getMeta(req.params.id)
   if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist nicht mit dir geteilt.'))
   const m = docs.copyDoc(req.person, meta.id, `${meta.title} (Kopie)`)
+  audit.log(req.person, { tool: 'copy', doc: meta.id, via: 'web' })
   res.redirect(303, `/d/${m.id}`)
 })
 
@@ -227,6 +228,7 @@ app.post('/d/:id/settings', needLogin, form, sameOrigin, (req, res) => {
   const meta = docs.getMeta(req.params.id)
   if (!meta || !docs.isOwner(req.person, meta)) return res.status(403).send(pages.message('Nicht erlaubt', 'Nur die besitzende Person kann das ändern.'))
   if (req.body.title) meta.title = String(req.body.title).slice(0, 200)
+  audit.log(req.person, { tool: req.body.delete ? 'delete' : req.body.title ? 'rename' : 'share', doc: meta.id, via: 'web' })
   if (req.body.team) meta.team = req.body.team === '1'
   if (req.body.add) meta.editors = [...new Set([...(meta.editors || []), req.body.add])]
   if (req.body.remove) meta.editors = (meta.editors || []).filter(e => e !== req.body.remove)
@@ -241,13 +243,14 @@ app.get('/d/:id/versions', cors, (req, res) => {
 })
 app.get('/d/:id/activity', cors, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
-  res.json(audit.recent({ doc: a.meta.id, limit: 40 }).map(e => ({ at: e.at, who: e.actorName, kind: e.kind, for: e.forName, tool: e.tool, via: e.via, ok: e.ok })))
+  res.json(audit.recent({ doc: a.meta.id, limit: 40 }).map(e => ({ at: e.at, by: e.who, who: e.actorName, kind: e.kind, for: e.forName, tool: e.tool, via: e.via, ok: e.ok })))
 })
 app.post('/d/:id/restore', cors, textJson, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
   const ver = docs.versions(a.meta.id).find(x => x.v === Number(body(req).v))
   if (!ver) return res.status(404).json({ error: 'Version nicht gefunden' })
   docs.restoreContent(docs.getRoom(a.meta.id), ver.text, { actor: a.who.id })
+  audit.log(a.who, { tool: 'restore', doc: a.meta.id, via: req.query.t ? 'embed' : 'web', who: req.query.t ? 'both' : 'human' })
   docs.snapshot(a.meta.id, a.who, `Version ${ver.v} wiederhergestellt`)
   res.json({ ok: true })
 })
@@ -280,7 +283,7 @@ app.post('/api/llm', cors, textJson, async (req, res) => {
   const used = (llmUse.get(key) || 0) + 1
   if (used > Number(process.env.LLM_PER_HOUR || 30)) return res.status(429).json({ error: 'Zu viele KI-Aufrufe in dieser Stunde.' })
   llmUse.set(key, used)
-  audit.log(a.who, { tool: 'llm', doc: a.meta.id, via: 'app' })
+  audit.log(a.who, { tool: 'llm', doc: a.meta.id, via: 'app', who: req.query.t ? 'both' : 'human' })
   const messages = Array.isArray(b.messages) ? b.messages.slice(-20) : [{ role: 'user', content: String(b.prompt || '').slice(0, 20000) }]
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
@@ -298,7 +301,7 @@ app.post('/api/llm', cors, textJson, async (req, res) => {
 app.post('/api/tool', cors, textJson, async (req, res) => {
   const b = body(req)
   const a = docAccess(req, res, String(b.doc || '')); if (!a) return
-  const t = buildServer(a.who, { via: 'app' }).handlers[String(b.name)]
+  const t = buildServer(a.who, { via: req.query.t ? 'embed' : 'app' }).handlers[String(b.name)]
   if (!t || ['share', 'open', 'whoami'].includes(b.name)) return res.status(404).json({ error: `Unbekanntes Tool ${b.name}` })
   const r = await t(b.args || {})
   res.json({ text: r.content?.[0]?.text ?? '', isError: !!r.isError })

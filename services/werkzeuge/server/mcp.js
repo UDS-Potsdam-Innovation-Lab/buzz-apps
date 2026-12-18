@@ -103,7 +103,13 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
       let r
       try { r = await fn(args) } catch (e) { r = fail(e.message) }
       const writes = !READ.has(name) && !(name === 'app_data' && !args?.set)
-      if (writes) audit.log(actor, { tool: name, doc: args?.id || r?.structuredContent?.id || r?._meta?.['werkzeuge/embed']?.id, via, ok: !r?.isError, note: r?.isError ? r.content?.[0]?.text : undefined })
+      if (writes) {
+        const doc = args?.id || r?._meta?.['werkzeuge/embed']?.id
+        // gemeinsam: ein Agent ändert, während ein Mensch im Dokument ist, oder ein Mensch arbeitet über die App im Agenten-Chat
+        const humanHere = doc && docs.presence(doc).some(u => u.kind !== 'agent')
+        const who = via === 'embed' ? 'both' : actor.kind === 'agent' ? (humanHere ? 'both' : 'agent') : 'human'
+        audit.log(actor, { tool: name, doc, via, who, ok: !r?.isError, note: r?.isError ? r.content?.[0]?.text : undefined })
+      }
       return r
     }
     const obj = z.object(schema)
