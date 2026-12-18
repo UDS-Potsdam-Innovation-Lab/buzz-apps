@@ -10,6 +10,7 @@
     "dev": "node build.mjs && DATA_DIR=./.data PUBLIC_URL=http://localhost:3000 node server/index.js"
   },
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "cookie-parser": "^1.4.7",
     "express": "^5.3.0",

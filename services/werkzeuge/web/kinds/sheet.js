@@ -6,12 +6,18 @@ export function mount (ctx) {
   const { conn, work } = ctx
   const cells = conn.ydoc.getMap('cells')
   work.classList.add('sheet-work')
-  work.innerHTML = `<div class="formula-bar"><span class="cell-name" id="cellname">A1</span><input id="fx" placeholder="Wert oder =Formel, z. B. =SUMME(B2:B5)" aria-label="Zellinhalt" spellcheck="false"></div>
+  work.innerHTML = `<div class="formula-bar"><span class="cell-name" id="cellname">A1</span><input id="fx" placeholder="Wert oder =Formel, z. B. =SUMME(B2:B5) oder =SVERWEIS(…)" aria-label="Zellinhalt" spellcheck="false"></div>
     <div class="grid-wrap" id="gridwrap" tabindex="0"><table class="grid" id="grid"></table></div>`
   const grid = work.querySelector('#grid')
   const wrap = work.querySelector('#gridwrap')
   const fx = work.querySelector('#fx')
   const nameEl = work.querySelector('#cellname')
+  {
+    const cfg = ctx.cfg || {}
+    const base = cfg.embed ? (cfg.base || '') : ''
+    const id = encodeURIComponent(cfg.docId || '')
+    ctx.tools.innerHTML = `<a class="btn small" href="${base}/d/${id}/export.xlsx" target="_blank" rel="noopener" title="Als Excel-Datei herunterladen (mit Formeln)">↓ xlsx</a><a class="btn small" href="${base}/d/${id}/export.csv" target="_blank" rel="noopener" title="Berechnete Werte als CSV herunterladen">↓ csv</a>`
+  }
   let sel = [0, 0]
   let editing = null // {input, key}
   let others = []

@@ -14,7 +14,7 @@ Repo: https://github.com/cloudflare/cloudflare-os · zuletzt verglichen: `19ad17
 | Gatekeeper (Zugänge zu Fremdsystemen, Regeln, Protokoll) | `docs/gatekeeper-*.md`, `.agents/skills/write-gatekeeper/` | Protokoll (`server/audit.js`); Gatekeeper selbst geplant | teilweise |
 | KI über Gateway, Kosten je Person | `docs/ai-gateway-billing.md` | `/api/llm` mit Stundenlimit je Person, Protokoll | teilweise |
 | Ungelesen-Stand | `docs/user-unread-*.md` | – | offen |
-| Sheets-Blueprint | `packages/bundled-blueprints/blueprints/workspace-sheets/` (`lib/formula.ts`, `xlsx.ts`, `pivot.ts`, `charts.ts`) | eigene Tabelle (`shared/formula.js`, `web/kinds/sheet.js`) | Kandidat zur Übernahme der `lib/`-Module |
+| Sheets-Blueprint | `packages/bundled-blueprints/blueprints/workspace-sheets/` (`lib/formula.ts`, `xlsx.ts`, `pivot.ts`, `charts.ts`) | `lib/formula.ts` übernommen als `shared/vendor/cf-formula.js` (Anpassung in `shared/formula.js`); xlsx/csv über `server/sheetio.js` | **übernommen** (formula.ts @ 19ad1723e2); `pivot.ts`, `charts.ts` Kandidaten |
 | Slides-Blueprint | `packages/bundled-blueprints/blueprints/workspace-slides/` (`lib/layouts.ts`, `pptx.ts`, `branding.ts`) | eigene Folien (`web/kinds/slides.js`) | Kandidat (PPTX-Export, Layouts) |
 | Docs-Blueprint | `packages/bundled-blueprints/blueprints/workspace-docs/` | eigener Texteditor (`web/kinds/text.js`) | beobachten |
 | Agenten-Regeln für sichtbares Editieren | README der Blueprints („How agents should edit“) | schrittweises Tippen/Setzen (`server/docs.js` agentWrite/agentSetCells) | nachgebaut |
@@ -28,7 +28,7 @@ Repo: https://github.com/n8n-io/nod · zuletzt verglichen: `914cebaa07` (2026-12
 | Bereich bei nod | Pfad | Bei uns | Art |
 |---|---|---|---|
 | PPTX im Browser lesen und zeichnen | `src/web/components/attachment-slides.tsx` | – (Folien-Import) | Kandidat |
-| xlsx/csv-Import, Format- und Datumserkennung, Warnung bei nicht unterstützten Teilen | `src/web/lib/sheet-edit.ts`, `src/web/lib/convert.tsx` | – (Tabellen-Import) | Kandidat |
+| xlsx/csv-Import, Format- und Datumserkennung, Warnung bei nicht unterstützten Teilen | `src/web/lib/sheet-edit.ts`, `src/web/lib/convert.tsx` | `server/sheetio.js` (gleiche Bibliothek @e965/xlsx, Trennzeichen-Erkennung) | nachgebaut |
 | Regeln und Vorlage für HTML-Seiten von Agenten | `src/runtime/skills/artifacts/references/pages.md` | MCP-Anweisungen für Art „app“ | Kandidat |
 | Artefakte mit Versionen, gleicher Pfad = neue Version | `src/server/artifacts.ts` | Versionen je Dokument | nachgebaut |
 

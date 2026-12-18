@@ -13,6 +13,7 @@ import { buildServer } from './mcp.js'
 import * as kv from './kv.js'
 import * as pages from './pages.js'
 import * as audit from './audit.js'
+import * as sheetio from './sheetio.js'
 import { policyOf, toolBlocked, DEFAULT_POLICY } from '../shared/policy.js'
 
 const PORT = Number(process.env.PORT || 3000)
@@ -217,6 +218,30 @@ app.post('/d/:id/copy', needLogin, form, sameOrigin, (req, res) => {
   const m = docs.copyDoc(req.person, meta.id, `${meta.title} (Kopie)`)
   audit.log(req.person, { tool: 'copy', doc: meta.id, via: 'web' })
   res.redirect(303, `/d/${m.id}`)
+})
+
+// Tabellen: Export als xlsx/csv, Import aus xlsx/xls/ods/csv
+app.get('/d/:id/export.:fmt', needLogin, (req, res) => {
+  const meta = docs.getMeta(req.params.id)
+  if (!meta || !docs.canAccess(req.person, meta) || docs.kindOf(meta) !== 'sheet') return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist keine Tabelle.'))
+  const cells = docs.getRoom(meta.id).cells.toJSON()
+  const name = (meta.title || 'Tabelle').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Tabelle'
+  const fmt = req.params.fmt
+  if (fmt !== 'xlsx' && fmt !== 'csv') return res.status(404).send('Unbekanntes Format')
+  audit.log(req.person, { tool: 'export', doc: meta.id, via: 'web', note: fmt })
+  res.set('Content-Disposition', `attachment; filename="tabelle.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}.${fmt}`)
+  if (fmt === 'csv') return res.type('text/csv; charset=utf-8').send(sheetio.toCsv(cells))
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(sheetio.toXlsx(cells, meta.title))
+})
+app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit: '10mb' }), (req, res) => {
+  const filename = decodeURIComponent(String(req.get('x-filename') || 'Import.xlsx'))
+  if (!/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i.test(filename)) return res.status(400).json({ error: 'Bitte eine Datei .xlsx, .xls, .ods oder .csv wählen.' })
+  let r
+  try { r = sheetio.fromFile(req.body, filename) } catch (e) { return res.status(400).json({ error: 'Die Datei ließ sich nicht lesen.' }) }
+  const title = filename.replace(/\.[^.]+$/, '') || 'Import'
+  const m = docs.createDoc(req.person, title, r.cells, 'sheet')
+  audit.log(req.person, { tool: 'import', doc: m.id, via: 'web', note: filename })
+  res.json({ id: m.id, url: `/d/${m.id}`, notes: r.notes })
 })
 
 // Hilfe und Kommandozeile (öffentlich)

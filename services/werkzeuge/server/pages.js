@@ -81,11 +81,12 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink, activity 
   <div class="hero">${heroArt()}<span class="badge">Menschen + Agenten</span><h1>Hallo ${esc(String(me.name || '').split(/\s+/)[0])}</h1><p class="muted">Woran arbeiten wir heute?</p></div>
   <section>
     <div class="section-head"><h2>Werkzeuge</h2>
-      <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form>
+      <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form><label class="btn" title="Excel-, ODS- oder CSV-Datei als neue Tabelle übernehmen">↑ Importieren<input type="file" id="importfile" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv" hidden></label><span class="muted small" id="importstatus" role="status"></span>
     </div>
     <div class="chips" id="chips"><button class="chip on" data-k="">Alle</button><button class="chip" data-k="text">Texte</button><button class="chip" data-k="sheet">Tabellen</button><button class="chip" data-k="slides">Folien</button><button class="chip" data-k="app">Apps</button></div>
     <div class="tiles" id="tiles">${tiles || `<div class="empty">${emptyArt()}<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p></div>`}</div>
   </section>
+  <script>document.getElementById('importfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=document.getElementById('importstatus');st.textContent='Wird gelesen …';try{const r=await fetch('/import',{method:'POST',headers:{'x-filename':encodeURIComponent(f.name)},body:f});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);st.textContent=j.notes&&j.notes.length?j.notes.join(' '):'Übernommen.';setTimeout(()=>location.href=j.url,j.notes&&j.notes.length?2500:200)}catch(err){st.textContent='Import fehlgeschlagen: '+err.message;st.classList.add('error')}e.target.value=''}</script>
   <script>document.getElementById('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c===b);for(const t of document.querySelectorAll('#tiles .tile'))t.hidden=!!b.dataset.k&&t.dataset.kind!==b.dataset.k}</script>
 
   <section id="verbinden">
@@ -145,13 +146,15 @@ const TOOLS = [
   ['copy', 'als Vorlage kopieren (Blaupause)', 'ändert'],
   ['write / edit', 'Text oder App-Code ersetzen bzw. gezielt ändern', 'ändert'],
   ['replace_section / insert', 'Abschnitt unter einer Überschrift ersetzen, Markdown einfügen', 'ändert'],
-  ['sheet_set', 'Zellen und Formeln setzen (SUMME, WENN, ZÄHLENWENN …)', 'ändert'],
+  ['sheet_set', 'Zellen und Formeln setzen, rund 140 Excel-Funktionen (deutsch oder englisch)', 'ändert'],
   ['slides_edit', 'Folien anlegen, ändern, verschieben, löschen', 'ändert'],
   ['app_data', 'gemeinsamen Speicher einer App lesen oder setzen', 'liest/ändert'],
   ['comment', 'Kommentar an eine Stelle hängen', 'ändert'],
   ['history / restore', 'Versionen ansehen und wiederherstellen', 'liest/ändert'],
   ['activity', 'Protokoll: welche Agenten was geändert haben', 'liest'],
   ['rename', 'Titel ändern', 'ändert'],
+  ['export_table', 'Tabelle als CSV, Links für xlsx/csv', 'liest'],
+  ['import_table', 'Tabelle aus CSV oder xlsx anlegen', 'ändert'],
   ['share', 'für das Team oder eine Person freigeben', 'ändert']
 ]
 export function help ({ me }) {

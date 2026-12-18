@@ -7,6 +7,7 @@ import { PUBLIC_URL, createEmbedToken } from './auth.js'
 import * as docs from './docs.js'
 import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
+import * as sheetio from './sheetio.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
 const fail = (msg) => ({ content: [{ type: 'text', text: msg }], isError: true })
@@ -18,7 +19,7 @@ const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image']
 
 const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
-  sheet: 'Zellen "A1" -> Wert oder Formel (=SUMME(A1:A3), =WENN(…;…;…), SUM/AVERAGE/MIN/MAX/COUNT/IF/ROUND/SUMIF/COUNTIF, & verbindet Text). Ändern mit sheet_set.',
+  sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Export/Import mit export_table/import_table.',
   slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
   app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Ändern mit write oder edit.'
 }
@@ -78,7 +79,7 @@ function view () {
 }
 
 // Nur lesende Werkzeuge: Clients dürfen sie ohne Rückfrage erlauben, sie landen nicht im Protokoll
-const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity'])
+const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table'])
 const DESTRUCTIVE = new Set(['write', 'restore'])
 
 export function buildServer (actor, { via = 'mcp' } = {}) {
@@ -246,6 +247,27 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     await docs.agentSetCells(id, actor, clean)
     return ok(sheetView(docs.getRoom(id).cells.toJSON()).tabelle)
   })
+
+  tool('export_table', 'Tabelle exportieren: gibt CSV (berechnete Werte) zurück und Download-Links für xlsx (mit Formeln) und csv, die Menschen öffnen können.', {
+    id: z.string()
+  }, async ({ id }) => {
+    const meta = need(id, ['sheet'])
+    const cells = docs.getRoom(id).cells.toJSON()
+    return ok({ titel: meta.title, xlsx: `${PUBLIC_URL}/d/${id}/export.xlsx`, csv_link: `${PUBLIC_URL}/d/${id}/export.csv`, csv: sheetio.toCsv(cells).replace(/^\uFEFF/, '') })
+  })
+
+  tool('import_table', 'Tabelle aus einer Datei anlegen: CSV als Text oder xlsx/xls/ods als Base64. Formeln bleiben erhalten (erstes Blatt oder sheet). Besitzer ist die Person, für die du arbeitest.', {
+    title: z.string(),
+    csv: z.string().max(5_000_000).optional().describe('CSV-Text; Trennzeichen , ; oder Tab wird erkannt'),
+    base64: z.string().max(14_000_000).optional().describe('xlsx/xls/ods-Datei als Base64'),
+    filename: z.string().optional().describe('Dateiname mit Endung, z. B. budget.xlsx (bei base64)'),
+    sheet: z.string().optional().describe('Blattname, Standard: erstes Blatt')
+  }, async ({ title, csv, base64, filename, sheet }) => {
+    if (!csv && !base64) return fail('csv oder base64 angeben.')
+    const r = csv != null ? sheetio.fromFile(Buffer.from(csv, 'utf8'), 'import.csv') : sheetio.fromFile(Buffer.from(base64, 'base64'), filename || 'import.xlsx', sheet)
+    const meta = docs.createDoc(actor, title, r.cells, 'sheet')
+    return opened(meta, JSON.stringify({ id: meta.id, art: 'sheet', link: link(meta.id), zellen: Object.keys(r.cells).length, blaetter: r.sheets, hinweise: r.notes }, null, 2))
+  }, withUi)
 
   // ---------- Folien ----------
   const slide = z.object({
