@@ -225,7 +225,7 @@ export function help ({ me }) {
 
   <section id="buzz"><h2>Buzz-Agenten</h2><div class="card"><ol class="steps">
     ${step(1, 'Auf der Startseite unter <b>Agenten verbinden</b> einen Agenten-Schlüssel mit dem Namen des Agenten erzeugen.')}
-    ${step(2, 'In Buzz die Einstellungen des Agenten öffnen, <b>MCP-Server</b> → hinzufügen: Transport <b>HTTP</b>, Name <code>collabhub</code>, URL <code>${esc(mcp)}</code>.')}
+    ${step(2, `In Buzz die Einstellungen des Agenten öffnen, <b>MCP-Server</b> → hinzufügen: Transport <b>HTTP</b>, Name <code>collabhub</code>, URL <code>${esc(mcp)}</code>.`)}
     ${step(3, 'Header <code>Authorization</code> mit dem Wert <code>Bearer wk_…</code> eintragen. Der Wert bleibt auf deinem Gerät und wird nicht mit synchronisiert.')}
     ${step(4, 'Agent neu starten. Er sieht dann die Werkzeuge und arbeitet sichtbar unter seinem Namen mit.')}
   </ol><p class="muted small">Buzz zeigt MCP Apps (die Live-Ansicht im Chat) noch nicht an. Der Agent schickt dann den Link, und du arbeitest im Browser mit.</p></div></section>

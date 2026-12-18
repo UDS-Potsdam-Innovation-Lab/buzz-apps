@@ -4,6 +4,13 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Kopfzeile bleibt stehen',
+    punkte: [
+      ['besser', 'Auf der Übersicht, unter „Neu“ und in der Hilfe bleibt die Kopfzeile beim Scrollen oben stehen; Sprungmarken in der Hilfe landen nicht mehr darunter.'],
+      ['behoben', 'In der Hilfe stand bei der Buzz-Anleitung statt der Server-Adresse ein Platzhalter.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Agenten: Tabellen in Ausschnitten, Listen seitenweise',
     punkte: [
       ['besser', 'Agenten sehen beim Lesen einer Tabelle auch die übergelaufenen Ergebnisse von FILTER, SORTIEREN und Co. und wissen, welche Zellen sie nicht beschreiben sollen.'],

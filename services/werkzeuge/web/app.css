@@ -36,6 +36,9 @@ pre { background: var(--bg); border: 1px solid var(--border); border-radius: 10p
 
 .top { display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--border); min-height: 58px; }
 .top form { margin: 0; }
+/* Kopfzeile bleibt auf Übersicht, /neu und /hilfe beim Scrollen stehen (Dokumente haben ihr eigenes Layout) */
+.top:not(.doc) { position: sticky; top: 0; z-index: 30; }
+html { scroll-padding-top: 72px; }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; font-size: 17px; letter-spacing: -0.01em; color: var(--text); }
 .logo { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; background: var(--main); color: var(--on-main); font: 600 14px var(--mono); }
 .me { display: flex; align-items: center; gap: 6px; font-size: 14px; }
