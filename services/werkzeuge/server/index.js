@@ -28,7 +28,7 @@ app.use(mcpAuthRouter({
   issuerUrl: new URL(URL_),
   resourceServerUrl: new URL(`${URL_}/mcp`),
   scopesSupported: ['werkzeuge'],
-  resourceName: 'UDS Werkzeuge'
+  resourceName: 'KI-CollabHub'
 }))
 
 const form = express.urlencoded({ extended: false })
@@ -336,5 +336,5 @@ server.on('upgrade', (req, socket, head) => {
   }
   wss.handleUpgrade(req, socket, head, ws => docs.handleConnection(ws, meta.id, who))
 })
-server.listen(PORT, () => console.log(`UDS Werkzeuge auf ${URL_} (Port ${PORT})`))
+server.listen(PORT, () => console.log(`KI-CollabHub auf ${URL_} (Port ${PORT})`))
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { docs.persistAll(); flush(); process.exit(0) })

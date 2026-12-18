@@ -77,8 +77,8 @@ function view () {
 }
 
 export function buildServer (actor) {
-  const server = new McpServer({ name: 'uds-werkzeuge', version: '0.2.0' }, {
-    instructions: 'Gemeinsame Werkzeuge der UDS für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
+  const server = new McpServer({ name: 'uds-werkzeuge', title: 'KI-CollabHub', version: '0.2.0' }, {
+    instructions: 'KI-CollabHub: gemeinsame Werkzeuge der UDS für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
       'Alles ist live geteilt: Menschen sehen im Browser deinen Namen und was du gerade änderst. Lies vor dem Ändern (read), ändere gezielt ' +
       'statt alles zu ersetzen, und nutze comment für Rückfragen. Mit open zeigst du ein Werkzeug direkt im Chat an (wo der Client das kann); ' +
       'nenne Menschen sonst den Link.'

@@ -14,12 +14,12 @@ const avatar = (p, extra = '') => `<span class="av${p.kind === 'agent' ? ' agent
 
 const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · UDS Werkzeuge</title><link rel="stylesheet" href="/static/app.css?v=${V}">
+<title>${esc(title)} · KI-CollabHub</title><link rel="stylesheet" href="/static/app.css?v=${V}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7ddcbc"/><path d="M9 11h14M9 16h14M9 21h9" stroke="#191919" stroke-width="2.5" stroke-linecap="round"/></svg>')}">
 </head><body class="${bodyClass}">${body}${script}</body></html>`
 
 const top = (me, extra = '') => `<header class="top">
-  <a class="brand" href="/"><span class="logo">W</span> UDS Werkzeuge <span class="badge hide-narrow">Prototyp</span></a>
+  <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow">Prototyp</span></a>
   <div class="spacer"></div>${extra}
   ${me ? `<span class="me">${avatar(me)} <span class="hide-narrow">${esc(me.name)}</span></span>
   <form method="post" action="/logout"><button class="btn ghost small">Abmelden</button></form>` : ''}

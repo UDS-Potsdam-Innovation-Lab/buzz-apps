@@ -1,4 +1,4 @@
-# UDS Werkzeuge (Prototyp)
+# KI-CollabHub (Prototyp)
 
 MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdown-Editor.
 
