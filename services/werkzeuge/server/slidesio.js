@@ -6,6 +6,8 @@ import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { deckToPptx } from './vendor/cf-pptx.js'
 import { localMedia } from './media.js'
 import { normalizeTheme, themeFromOoxml, FONTS } from '../shared/theme.js'
+import { parseTable, parseItems, parseSeries, mix } from '../shared/slidedata.js'
+import { withCharts, CHART_MARK } from './pptxchart.js'
 
 const W = 1200; const H = 675; const M = 80
 
@@ -64,8 +66,72 @@ async function slideBlocks (s, th) {
       const src = await imageData(s.image)
       return [bar, ...title(40, 36), src ? { type: 'image', x: M, y: 120, w: W - 2 * M, h: 460, props: { src, fit: 'contain', alt: plain(s.body) || t } } : { type: 'box', x: M, y: 120, w: W - 2 * M, h: 460, props: { title: 'Bild', body: s.image || '' } }, ...(s.body ? [{ type: 'subtitle', x: M, y: 600, w: W - 2 * M, props: { text: plain(s.body), fontSize: 18, color: th.fg, fontFamily: ff } }] : [])]
     }
+    case 'table': return [bar, ...title(56, 40), ...tableBlocks(s.body, th)]
+    // Platzhalter, den withCharts durch ein echtes PowerPoint-Diagramm ersetzt
+    case 'chart': {
+      const data = parseSeries(s.body)
+      return [bar, ...title(56, 40), data.error ? { type: 'box', x: M, y: 150, w: W - 2 * M, h: 450, props: { title: 'Diagramm', body: data.error } } : { type: 'shape', x: M, y: 150, w: W - 2 * M, h: 460, props: { kind: 'rect', fill: CHART_MARK } }]
+    }
+    case 'cards': return [bar, ...title(56, 40), ...cardBlocks(s.body, th)]
+    case 'timeline': return [bar, ...title(56, 40), ...timelineBlocks(s.body, th)]
     default: return [bar, ...title(56, 40), ...body(s.body, M, 170, W - 2 * M, 440)]
   }
+}
+
+const txt = (x, y, w, h, text, th, extra = {}) => ({ type: 'text', x, y, w, h, props: { text, fontSize: 18, lineHeight: 1.3, color: th.fg, fontFamily: th.ff, ...extra } })
+
+// Tabelle: Kopfzeile in Akzent-Tönung, dünne Linien zwischen den Zeilen
+function tableBlocks (md, th) {
+  const rows = parseTable(md)
+  if (!rows) return bodyBlocks(md, M, 170, W - 2 * M, 440, th)
+  const top = 160; const avail = 470
+  const rh = Math.min(64, Math.floor(avail / rows.length)); const cw = (W - 2 * M) / rows[0].length
+  const fs = Math.max(11, Math.min(22, Math.round(rh * 0.36)))
+  const out = [{ type: 'shape', x: M, y: top, w: W - 2 * M, h: rh, props: { kind: 'rect', fill: mix(th.accent, th.bg, 0.22) } },
+    { type: 'shape', x: M, y: top + rh - 3, w: W - 2 * M, h: 3, props: { kind: 'rect', fill: th.accent } }]
+  rows.forEach((r, i) => {
+    const y = top + i * rh
+    if (i > 1) out.push({ type: 'shape', x: M, y, w: W - 2 * M, h: 1, props: { kind: 'rect', fill: mix(th.fg, th.bg, 0.15) } })
+    r.forEach((c, j) => out.push(txt(M + j * cw + 12, y + Math.max(4, (rh - fs * 1.4) / 2), cw - 24, rh - 8, plain(c), th, { fontSize: fs, ...(i === 0 ? { weight: 650 } : {}) })))
+  })
+  return out
+}
+
+// Karten im Raster (wie im Editor: 1–3 nebeneinander, 4 als 2×2, 7–8 als 4×2)
+function cardBlocks (md, th) {
+  const items = parseItems(md, 'cards')
+  if (!items.length) return []
+  const n = items.length
+  const cols = n === 1 ? 1 : n === 2 || n === 4 ? 2 : n >= 7 ? 4 : 3
+  const rowsN = Math.ceil(n / cols); const gap = 24
+  const top = 160; const avail = 450
+  const cw = (W - 2 * M - gap * (cols - 1)) / cols; const ch = Math.min(210, (avail - gap * (rowsN - 1)) / rowsN)
+  const y0 = top + (avail - (ch * rowsN + gap * (rowsN - 1))) / 2
+  const small = cols >= 4
+  return items.flatMap((it, i) => {
+    const x = M + (i % cols) * (cw + gap); const y = y0 + Math.floor(i / cols) * (ch + gap)
+    return [
+      { type: 'shape', x, y, w: cw, h: ch, props: { kind: 'rect', fill: mix(th.accent, th.bg, 0.14), radius: 14 } },
+      { type: 'shape', x, y, w: cw, h: 6, props: { kind: 'rect', fill: th.accent } },
+      txt(x + 22, y + 24, cw - 44, 40, plain(it.title), th, { fontSize: small ? 18 : 26, weight: 650 }),
+      ...(it.text ? [txt(x + 22, y + (small ? 60 : 72), cw - 44, ch - (small ? 76 : 90), plain(it.text), th, { fontSize: small ? 14 : 20, lineHeight: 1.4 })] : [])
+    ]
+  })
+}
+
+// Zeitstrahl: Linie in Akzentfarbe, Punkte, darüber das Datum, darunter der Text
+function timelineBlocks (md, th) {
+  const items = parseItems(md, 'timeline')
+  if (!items.length) return []
+  const mid = 390; const n = items.length; const cw = (W - 2 * M) / n
+  const out = [{ type: 'shape', x: M, y: mid - 3, w: W - 2 * M, h: 6, props: { kind: 'rect', fill: th.accent, radius: 3 } }]
+  items.forEach((it, i) => {
+    const x = M + i * cw
+    out.push({ type: 'shape', x, y: mid - 13, w: 26, h: 26, props: { kind: 'ellipse', fill: th.bg, stroke: th.accent, strokeWidth: 6 } })
+    if (it.title) out.push(txt(x, mid - 70, cw - 16, 44, plain(it.title), th, { fontSize: n > 5 ? 20 : 26, weight: 650 }))
+    if (it.text) out.push(txt(x, mid + 30, cw - 16, 170, plain(it.text), th, { fontSize: n > 5 ? 14 : 18, lineHeight: 1.35 }))
+  })
+  return out
 }
 
 // Wiederkehrende Teile wie auf einer Masterfolie: Logo, Fußzeile, Foliennummer
@@ -93,6 +159,8 @@ export async function toPptx (slides, theme = {}) {
   const bg = { title: th.titleBg, section: th.sectionBg }
   const deck = { slides: await Promise.all(list.map(async (s, i) => ({ background: { color: bg[s.layout] || th.bg, inset: false }, blocks: [...await slideBlocks(s, th), ...masterBlocks(th, logoSrc, s.layout, i + 1, list.length)] }))) }
   let buf = Buffer.from(await new Response(deckToPptx(deck)).arrayBuffer())
+  const charts = list.map((s, i) => s.layout === 'chart' ? { slide: i, data: parseSeries(s.body), type: ['bar', 'line', 'pie'].includes(s.chart) ? s.chart : 'bar' } : null).filter(c => c && !c.data.error)
+  buf = withCharts(buf, charts, th)
   buf = withTheme(buf, th)
   if (list.some(s => String(s.notes || '').trim())) buf = withNotes(buf, list.map(s => plain(s.notes || '')))
   return Readable.from([buf])

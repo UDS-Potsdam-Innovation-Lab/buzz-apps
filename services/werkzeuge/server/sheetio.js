@@ -1,7 +1,8 @@
 // Tabellen als xlsx/csv exportieren und importieren.
 // Bibliothek: @e965/xlsx (SheetJS Community Edition, Apache-2.0), wie in nod (n8n).
 import * as XLSX from '@e965/xlsx'
-import { computeAll, excelFormula, parseRef, colName, isErr, spills } from '../shared/formula.js'
+import { computeAll, excelFormula, parseRef, colName, isErr, spills, display } from '../shared/formula.js'
+import { parseRange as parseSheetRange } from '../shared/analysis.js'
 import { pivotTable } from '../shared/analysis.js'
 
 export const MAX_IMPORT_CELLS = 50000
@@ -134,4 +135,21 @@ export function fromCsv (text) {
   }))
   if (n > MAX_IMPORT_CELLS) notes.push(`Nur die ersten ${MAX_IMPORT_CELLS} Zellen übernommen.`)
   return { cells, sheets: ['CSV'], sheet: 'CSV', notes }
+}
+
+// Werte eines Bereichs als Markdown-Tabelle (für Folien: Tabelle oder Diagramm aus einer Tabelle)
+export const RANGE_MAX_ROWS = 50
+export const RANGE_MAX_COLS = 8
+export function rangeMarkdown (cells, range) {
+  const r = parseSheetRange(range)
+  if (!r) throw new Error(`Ungültiger Bereich „${range}“. Beispiel: A1:C6`)
+  const vals = computeAll(cells)
+  const c2 = Math.min(r.c2, r.c1 + RANGE_MAX_COLS - 1); const r2 = Math.min(r.r2, r.r1 + RANGE_MAX_ROWS)
+  const cell = (c, row) => { const v = vals[colName(c) + (row + 1)]; return v == null ? '' : display(v).replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ') }
+  const rows = []
+  for (let row = r.r1; row <= r2; row++) { const line = []; for (let c = r.c1; c <= c2; c++) line.push(cell(c, row)); rows.push(line) }
+  while (rows.length > 1 && rows[rows.length - 1].every(v => v === '')) rows.pop()
+  if (!rows.some(l => l.some(v => v !== ''))) throw new Error('Der Bereich ist leer.')
+  const fmt = l => `| ${l.join(' | ')} |`
+  return [fmt(rows[0]), fmt(rows[0].map(() => '---')), ...rows.slice(1).map(fmt)].join('\n')
 }

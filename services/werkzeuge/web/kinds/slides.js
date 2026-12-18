@@ -3,17 +3,29 @@ import * as Y from 'yjs'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { esc, api } from '../core.js'
+import { parseTable, parseItems, slideChartSvg, EXAMPLES, CHART_TYPES } from '../../shared/slidedata.js'
 import { normalizeTheme, applyPreset, themeStyle, contrastWarnings, PRESETS, FONTS, LOGO_POS, COLOR_FIELDS } from '../../shared/theme.js'
 
 export const LAYOUTS = [
   ['title', 'Titelfolie'], ['section', 'Kapitel'], ['text', 'Titel + Text'], ['two', 'Zwei Spalten'],
-  ['quote', 'Zitat'], ['number', 'Große Zahl'], ['image', 'Bild']
+  ['quote', 'Zitat'], ['number', 'Große Zahl'], ['image', 'Bild'],
+  ['table', 'Tabelle'], ['chart', 'Diagramm'], ['cards', 'Karten'], ['timeline', 'Zeitstrahl']
 ]
 const md = s => DOMPurify.sanitize(marked.parse(String(s || '')))
+const mdi = s => DOMPurify.sanitize(marked.parseInline(String(s || '')))
 // https-Bilder; dazu eigene Medien beim lokalen Testen (http://localhost/media/…)
 const safeUrl = u => (/^https:\/\/|^http:\/\/localhost(:\d+)?\/media\//.test(u || '') ? u : '')
 
 // theme: Design des Foliensatzes (wie ein Master); pos: { nr, total } für Foliennummern
+const DATA_LAYOUTS = new Set(['table', 'chart', 'cards', 'timeline'])
+const BODY_LABEL = { quote: 'Zitat', two: 'Linke Spalte', title: 'Untertitel', number: 'Untertitel', table: 'Tabelle (Markdown)', chart: 'Daten', cards: 'Karten', timeline: 'Schritte' }
+const BODY_HINT = {
+  table: 'Erste Zeile ist der Kopf, darunter | --- | --- |.',
+  chart: 'Je Zeile „Bezeichnung: Zahl“. Mehrere Reihen als Tabelle: erste Spalte Bezeichnungen, jede weitere Spalte eine Reihe.',
+  cards: 'Je Listenpunkt eine Karte: „- **Titel** Text“. Bis zu 8 Karten.',
+  timeline: 'Je Listenpunkt ein Schritt: „- 2025: Text“. Bis zu 7 Schritte.'
+}
+
 export function renderSlide (s, theme = {}, pos = {}) {
   const th = normalizeTheme(theme)
   // data-field: welches Feld ein Bereich zeigt (für das Bearbeiten direkt auf der Folie)
@@ -27,6 +39,22 @@ export function renderSlide (s, theme = {}, pos = {}) {
     case 'quote': inner = `<blockquote ${B}>${md(s.body)}</blockquote><div class="src" ${T}>${esc(s.title)}</div>`; break
     case 'number': inner = `<div class="big${String(s.title || '').length > 8 ? ' long' : ''}" ${T}>${esc(s.title)}</div><div class="sub" ${B}>${md(s.body)}</div>`; break
     case 'image': inner = `<h2 ${T}>${esc(s.title)}</h2><figure>${safeUrl(s.image) ? `<img src="${esc(safeUrl(s.image))}" alt="">` : '<div class="noimg">Bild fehlt (rechts hochladen)</div>'}<figcaption ${B}>${md(s.body)}</figcaption></figure>`; break
+    case 'table': {
+      const rows = parseTable(s.body)
+      inner = `${t}<div class="data-table" ${B}>${rows ? `<table><thead><tr>${rows[0].map(c => `<th>${mdi(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(c => `<td>${mdi(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint">Tabelle in Markdown: | Kopf | Kopf |, darunter | --- | --- |</p>'}</div>`
+      break
+    }
+    case 'chart': inner = `${t}<div class="chart-wrap" ${B}>${slideChartSvg(s.body, s.chart, { ...th, fontCss: FONTS[th.font].css })}</div>`; break
+    case 'cards': {
+      const items = parseItems(s.body, 'cards')
+      inner = `${t}<div class="cards n${Math.min(items.length, 8)}" ${B}>${items.map(it => `<div class="scard"><b>${mdi(it.title)}</b>${it.text ? `<span>${mdi(it.text)}</span>` : ''}</div>`).join('') || '<p class="hint">Je Listenpunkt eine Karte: - **Titel** Text</p>'}</div>`
+      break
+    }
+    case 'timeline': {
+      const items = parseItems(s.body, 'timeline')
+      inner = `${t}<ol class="timeline n${items.length}" ${B}>${items.map(it => `<li><b>${mdi(it.title)}</b><span>${mdi(it.text)}</span></li>`).join('') || '<li class="hint">Je Listenpunkt ein Schritt: - 2025: Text</li>'}</ol>`
+      break
+    }
     default: inner = `${t}<div class="body" ${B}>${md(s.body)}</div>`
   }
   const logo = th.logo && safeUrl(th.logo) ? `<img class="slide-logo pos-${th.logoPos}" src="${esc(safeUrl(th.logo))}" alt="">` : ''
@@ -171,12 +199,47 @@ export function mount (ctx) {
     const show = f => ({ body2: s.layout === 'two', image: s.layout === 'image' }[f] ?? true)
     insp.innerHTML = `${tabs()}<label>Layout<select data-f="layout">${LAYOUTS.map(([v, l]) => `<option value="${v}"${v === s.layout ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>${s.layout === 'number' ? 'Zahl' : s.layout === 'quote' ? 'Quelle' : 'Titel'}<input data-f="title" value="${esc(s.title)}"></label>
-      <label>${s.layout === 'quote' ? 'Zitat' : s.layout === 'two' ? 'Linke Spalte' : s.layout === 'title' || s.layout === 'number' ? 'Untertitel' : 'Text (Markdown)'}<textarea data-f="body" rows="6">${esc(s.body)}</textarea></label>
+      ${s.layout === 'chart' ? `<label>Diagrammart<select data-f="chart">${Object.entries(CHART_TYPES).map(([v, l]) => `<option value="${v}"${v === (s.chart || 'bar') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+      <label>${BODY_LABEL[s.layout] || 'Text (Markdown)'}<textarea data-f="body" rows="${DATA_LAYOUTS.has(s.layout) ? 8 : 6}"${DATA_LAYOUTS.has(s.layout) ? ' class="mono-area"' : ''}>${esc(s.body)}</textarea></label>
+      ${BODY_HINT[s.layout] ? `<p class="muted small hint-line">${BODY_HINT[s.layout]}</p>` : ''}
+      ${(s.layout === 'chart' || s.layout === 'table') && !cfg.embed ? `<details class="from-sheet"${s.source ? ' open' : ''}><summary class="small">Aus einer CollabHub-Tabelle übernehmen</summary><div class="stack">
+        <label>Tabelle<select data-sheet><option value="">Wird geladen …</option></select></label>
+        <label>Bereich<input data-range placeholder="A1:B6" value="${esc(String(s.source || '').split('!')[1] || '')}"></label>
+        <div class="row"><button class="btn small" data-act="from-sheet">Übernehmen</button><span class="muted small" data-sheetstat>${s.source ? 'Verknüpft: „Übernehmen“ holt die aktuellen Werte.' : ''}</span></div></div></details>` : ''}
       ${show('body2') ? `<label>Rechte Spalte<textarea data-f="body2" rows="6">${esc(s.body2)}</textarea></label>` : ''}
       ${show('image') ? `<label>Bild-URL (https)<input data-f="image" value="${esc(s.image)}"></label><label class="btn small upload">Bild hochladen …<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-upload hidden></label><span class="muted small" data-upstat></span>` : ''}
       <label>Sprechernotizen<textarea data-f="notes" rows="4">${esc(s.notes)}</textarea></label>
       <div class="row"><button class="btn ghost small" data-act="undo" title="Rückgängig (Strg/⌘+Z)" aria-label="Rückgängig"${undo.canUndo() ? '' : ' disabled'}>↶</button><button class="btn ghost small" data-act="redo" title="Wiederholen (Strg/⌘+Umschalt+Z)" aria-label="Wiederholen"${undo.canRedo() ? '' : ' disabled'}>↷</button><button class="btn ghost small" data-act="up">↑</button><button class="btn ghost small" data-act="down">↓</button><button class="btn ghost small" data-act="dup">Duplizieren</button><span class="spacer"></span><button class="btn danger small" data-act="del">Löschen</button></div>`
+    fillSheets(m)
   }
+  // „Aus einer CollabHub-Tabelle übernehmen“: Liste der Tabellen einmal laden
+  let sheetList = null
+  async function fillSheets (m) {
+    const sel = insp.querySelector('[data-sheet]')
+    if (!sel) return
+    try {
+      if (!sheetList) { const r = await api(cfg, '/api/sheets'); if (!r.ok) throw new Error(r.status); sheetList = await r.json() }
+    } catch { sel.innerHTML = '<option value="">Liste nicht verfügbar</option>'; return }
+    const cur = String(m.get('source') || '').split('!')[0]
+    sel.innerHTML = sheetList.length ? `<option value="">Tabelle wählen …</option>${sheetList.map(d => `<option value="${esc(d.id)}"${d.id === cur ? ' selected' : ''}>${esc(d.title)}</option>`).join('')}` : '<option value="">Noch keine Tabelle angelegt</option>'
+  }
+  async function fromSheet () {
+    const m = current && find(current)
+    const id = insp.querySelector('[data-sheet]')?.value; const range = insp.querySelector('[data-range]')?.value.trim()
+    const st = insp.querySelector('[data-sheetstat]')
+    if (!m || !st) return
+    if (!id || !range) { st.textContent = 'Bitte Tabelle und Bereich angeben, z. B. A1:B6.'; return }
+    st.textContent = 'Wird geholt …'
+    try {
+      const r = await api(cfg, `/d/${encodeURIComponent(id)}/range.md?range=${encodeURIComponent(range)}`)
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || r.status)
+      step(); conn.ydoc.transact(() => { m.set('body', j.markdown); m.set('source', `${id}!${range.toUpperCase()}`) }); step()
+      renderInspector(true)
+      const st2 = insp.querySelector('[data-sheetstat]'); if (st2) st2.textContent = 'Übernommen. Erneut klicken holt die aktuellen Werte.'
+    } catch (err) { st.textContent = 'Ging nicht: ' + err.message }
+  }
+
   function select (id) {
     if (id !== current) step()
     current = id
@@ -220,7 +283,9 @@ export function mount (ctx) {
     const f = e.target.dataset.f
     const m = current && find(current)
     if (!f || !m) return
-    m.set(f, e.target.value)
+    if (f === 'layout' && EXAMPLES[e.target.value] && !String(m.get('body') || '').replace(/^[-\s]*$/, '')) {
+      conn.ydoc.transact(() => { m.set('layout', e.target.value); m.set('body', EXAMPLES[e.target.value]) })
+    } else m.set(f, e.target.value)
     if (f === 'layout') renderInspector(true)
   })
   insp.addEventListener('click', e => {
@@ -232,6 +297,7 @@ export function mount (ctx) {
     const act = e.target.closest('[data-act]')?.dataset.act
     const i = list().findIndex(m => m.get('id') === current)
     if (act === 'undo' || act === 'redo') { undo[act](); renderInspector(true); return }
+    if (act === 'from-sheet') { fromSheet(); return }
     if (!act || i < 0) return
     step()
     if (act === 'up') move(current, i - 1)

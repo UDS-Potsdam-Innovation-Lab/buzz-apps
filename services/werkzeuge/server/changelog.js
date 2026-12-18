@@ -4,6 +4,16 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Folien: Tabelle, Diagramm, Karten und Zeitstrahl',
+    medien: [{ hell: 'layouts-light.webp', dunkel: 'layouts-dark.webp', alt: 'Vier neue Folien-Layouts: Säulendiagramm mit zwei Reihen, Tabelle, drei Karten nebeneinander und ein Zeitstrahl mit drei Schritten.' }],
+    punkte: [
+      ['neu', 'Vier neue Layouts: Tabelle, Diagramm (Balken, Linie, Torte), Karten und Zeitstrahl. Alles steht als einfacher Text im Feld: eine Markdown-Tabelle, Zeilen wie „März: 25“ oder eine Liste wie „- 2025: Pilot“. Beim Umstellen auf ein neues Layout erscheint ein Beispiel.'],
+      ['neu', 'Diagramm und Tabelle lassen sich aus einer CollabHub-Tabelle füllen: Tabelle und Bereich wählen (z. B. A1:C5), „Übernehmen“. Ein zweiter Klick holt die aktuellen Werte.'],
+      ['neu', 'Im PowerPoint-Export werden Diagramme echte PowerPoint-Diagramme mit eingebetteten Daten, die sich dort weiter bearbeiten lassen. Tabelle, Karten und Zeitstrahl kommen in den Farben des Designs mit.'],
+      ['neu', 'Agenten nutzen die Layouts über slides_edit (table, chart, cards, timeline) und können ein Diagramm mit from_sheet direkt aus einer Tabelle füllen.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Text-Editor mit Formatierleiste',
     medien: [{ hell: 'toolbar-light.webp', dunkel: 'toolbar-dark.webp', alt: 'Text-Editor mit Leiste über dem Text: Absatzformat, fett, kursiv, durchgestrichen, Code, Link, Listen, Checkliste, Zitat, Tabelle, Trennlinie, Rückgängig.' }],
     punkte: [

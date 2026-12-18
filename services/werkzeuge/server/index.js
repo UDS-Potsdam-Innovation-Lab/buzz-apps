@@ -261,6 +261,18 @@ app.get('/d/:id/export.:fmt', needLogin, async (req, res) => {
   if (fmt === 'csv') return res.type('text/csv; charset=utf-8').send(sheetio.toCsv(cells))
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(sheetio.toXlsx(cells, meta.title, docs.getRoom(meta.id).views.toArray()))
 })
+// Tabellen, die man sehen darf (für „Aus einer Tabelle übernehmen“ in Folien)
+app.get('/api/sheets', needLogin, (req, res) => {
+  res.set('Cache-Control', 'no-store').json(docs.listDocs(req.person).filter(m => docs.kindOf(m) === 'sheet').slice(0, 200).map(m => ({ id: m.id, title: m.title || 'Ohne Titel' })))
+})
+// Werte eines Tabellenbereichs als Markdown-Tabelle
+app.get('/d/:id/range.md', needLogin, (req, res) => {
+  const meta = docs.getMeta(req.params.id)
+  if (!meta || !docs.canAccess(req.person, meta) || docs.kindOf(meta) !== 'sheet') return res.status(404).json({ error: 'Tabelle nicht gefunden.' })
+  try {
+    res.set('Cache-Control', 'no-store').json({ markdown: sheetio.rangeMarkdown(docs.getRoom(meta.id).cells.toJSON(), String(req.query.range || '')) })
+  } catch (e) { res.status(400).json({ error: e.message }) }
+})
 app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit: '10mb' }), (req, res) => {
   const filename = decodeURIComponent(String(req.get('x-filename') || 'Import.xlsx'))
   if (!/\.(xlsx|xlsm|xls|ods|csv|tsv|pptx)$/i.test(filename)) return res.status(400).json({ error: 'Bitte eine Datei .xlsx, .xls, .ods, .csv oder .pptx wählen.' })

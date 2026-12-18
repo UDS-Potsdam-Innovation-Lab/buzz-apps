@@ -21,12 +21,12 @@ const link = id => `${PUBLIC_URL}/d/${id}`
 const UI = 'ui://werkzeuge/view.html'
 const UI_MIME = 'text/html;profile=mcp-app'
 const KIND = z.enum(['text', 'sheet', 'slides', 'app'])
-const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image']
+const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image', 'table', 'chart', 'cards', 'timeline']
 
 const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
   sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Diagramme und Pivot-Tabellen mit sheet_view; Export/Import mit export_table/import_table.',
-  slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit. Design für alle Folien (Farben, Schrift, Logo, Fußzeile, Nummern) mit slides_theme.`,
+  slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), chart (bar | line | pie bei Layout chart), notes (Sprechernotizen). Daten-Layouts: table = Markdown-Tabelle in body, chart = je Zeile „Bezeichnung: Zahl“ oder Markdown-Tabelle in body, cards = Liste „- **Titel** Text“, timeline = Liste „- 2025: Text“; from_sheet holt body aus einer CollabHub-Tabelle. Ändern mit slides_edit. Design für alle Folien (Farben, Schrift, Logo, Fußzeile, Nummern) mit slides_theme.`,
   app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Vor dem Bauen app_guide lesen (Regeln + Grundgerüst hell/dunkel). Ändern mit write oder edit.'
 }
 
@@ -195,7 +195,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     title: z.string(),
     markdown: z.string().optional().describe('text: Anfangsinhalt'),
     cells: z.record(z.string(), z.union([z.string(), z.number()])).optional().describe('sheet: {"A1":"Name","B1":"=SUMME(B2:B9)"}'),
-    slides: z.array(z.object({ layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(), body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional() })).optional().describe('slides: Folien'),
+    slides: z.array(z.object({ layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(), body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional(), chart: z.enum(['bar', 'line', 'pie']).optional() })).optional().describe('slides: Folien'),
     html: z.string().optional().describe('app: vollständige HTML-Datei'),
     fuer_alle: z.boolean().optional().describe('Für alle im Team sichtbar (Standard: nein)')
   }, async ({ kind, title, markdown, cells, slides, html, fuer_alle }) => {
@@ -377,8 +377,17 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
   // ---------- Folien ----------
   const slide = z.object({
     layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(),
-    body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional()
+    body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional(),
+    chart: z.enum(['bar', 'line', 'pie']).optional().describe('Diagrammart bei layout chart: bar = Säulen, line = Linie, pie = Torte'),
+    from_sheet: z.object({ doc: z.string(), range: z.string() }).optional().describe('Bei table/chart: body aus einem Bereich einer CollabHub-Tabelle füllen, z. B. {"doc":"<id>","range":"A1:C6"} (erste Zeile = Kopf/Reihennamen)')
   })
+  // from_sheet: Werte jetzt lesen und als Markdown-Tabelle in body schreiben (Quelle bleibt in source)
+  const resolveSheet = sl => {
+    if (!sl?.from_sheet) return sl
+    const { from_sheet: fs, ...rest } = sl
+    need(fs.doc, ['sheet'])
+    return { ...rest, body: sheetio.rangeMarkdown(docs.getRoom(fs.doc).cells.toJSON(), fs.range), source: `${fs.doc}!${String(fs.range).toUpperCase()}` }
+  }
   const HEXC = z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()
   tool('slides_theme', `Folien: Design für alle Folien eines Satzes (wie eine Masterfolie), gilt auch im PowerPoint- und PDF-Export. Vorlagen: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.label})`).join(', ')}. Mit preset werden Farben und Schrift der Vorlage gesetzt, einzelne Angaben überschreiben sie. Nur angegebene Felder ändern sich. Achte auf Kontrast (Text mindestens 4,5:1).`, {
     id: z.string(),
@@ -400,7 +409,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     return ok({ design: n, ...(warn.length ? { warnungen: warn } : {}) })
   })
 
-  tool('slides_edit', `Folien: Änderungen als Liste von Operationen. Layouts: title (Titelfolie, body = Untertitel), section (Kapitel), text (Titel + Markdown-Stichpunkte), two (zwei Spalten body/body2), quote (body = Zitat, title = Quelle), number (title = große Zahl, body = Erklärung), image (image-URL, body = Bildunterschrift). Eine Aussage pro Folie, höchstens 5 Stichpunkte.`, {
+  tool('slides_edit', `Folien: Änderungen als Liste von Operationen. Layouts: title (Titelfolie, body = Untertitel), section (Kapitel), text (Titel + Markdown-Stichpunkte), two (zwei Spalten body/body2), quote (body = Zitat, title = Quelle), number (title = große Zahl, body = Erklärung), image (image-URL, body = Bildunterschrift), table (body = Markdown-Tabelle, erste Zeile Kopf, höchstens 12 Zeilen × 6 Spalten), chart (body = je Zeile „Bezeichnung: Zahl“ oder Markdown-Tabelle mit Reihen als Spalten; chart = bar | line | pie; oder from_sheet), cards (body = Liste „- **Titel** Text“, 2–8 Karten), timeline (body = Liste „- 2025: Text“, bis 7 Schritte). Im PowerPoint-Export werden Diagramme echte, bearbeitbare Diagramme. Eine Aussage pro Folie, höchstens 5 Stichpunkte.`, {
     id: z.string(),
     ops: z.array(z.discriminatedUnion('op', [
       z.object({ op: z.literal('add'), slide, after: z.string().optional().describe('ID der Folie davor'), index: z.number().int().optional() }),
@@ -410,6 +419,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     ]))
   }, async ({ id, ops }) => {
     need(id, ['slides'])
+    ops = ops.map(o => o.slide ? { ...o, slide: resolveSheet(o.slide) } : o)
     const done = await docs.agentSlides(id, actor, ops)
     return ok({ erledigt: done, folien: docs.getRoom(id).slides.toArray().map((m, i) => `${i + 1}. [${m.get('id')}] ${m.get('layout')}: ${m.get('title')}`) })
   })
