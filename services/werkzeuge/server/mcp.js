@@ -6,12 +6,13 @@ import { person, principalOf, personByEmail, humans, save, newId } from './store
 import { PUBLIC_URL, createEmbedToken } from './auth.js'
 import * as docs from './docs.js'
 import * as audit from './audit.js'
-import { computeAll, display, parseRef, colName } from '../shared/formula.js'
+import { computeAll, display, parseRef, colName, spills } from '../shared/formula.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
 import { saveMedia } from './media.js'
 import { chartData, pivotTable, pivotText, cleanView, CHART_TYPES, AGGREGATES, MAX_VIEWS } from '../shared/analysis.js'
 import { APP_BASE, APP_GUIDE } from '../shared/app-guide.js'
+import { paginate, order, decodeCursor, encodeCursor, DEFAULT_LIMIT, MAX_LIMIT } from '../shared/page.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
 const fail = (msg) => ({ content: [{ type: 'text', text: msg }], isError: true })
@@ -56,22 +57,46 @@ export function viewsView (cells, views, vals = computeAll(cells)) {
     ? { ...v, ergebnis: pivotText(pivotTable(vals, v)) }
     : { ...v, daten: (d => d.error || d.series.map(s => `${s.name}: ${s.values.map((x, i) => `${d.labels[i]}=${x ?? '–'}`).join(', ')}`).join('\n'))(chartData(vals, v)) })
 }
-export function sheetView (cells, views = []) {
+// Tabelle als Text für Agenten. Grenzen aus den berechneten Werten, damit übergelaufene
+// Ergebnisse (FILTER, SORTIEREN …) mit drin sind. range (z. B. "A1:F200") liest nur einen Ausschnitt;
+// ohne range höchstens MAX_ROWS Zeilen, der Rest wird mit Hinweis weggelassen.
+const MAX_ROWS = 500
+export function parseRange (range) {
+  const [a, b] = String(range || '').split(':')
+  const p = parseRef(a); const q = parseRef(b || a)
+  if (!p || !q) return null
+  return { c0: Math.min(p[0], q[0]), r0: Math.min(p[1], q[1]), c1: Math.max(p[0], q[0]), r1: Math.max(p[1], q[1]) }
+}
+export function sheetView (cells, views = [], { range } = {}) {
   const vals = computeAll(cells)
-  let maxC = 0; let maxR = 0
-  for (const k of Object.keys(cells)) { const r = parseRef(k); if (r) { maxC = Math.max(maxC, r[0]); maxR = Math.max(maxR, r[1]) } }
+  let maxC = -1; let maxR = -1
+  for (const k of [...Object.keys(cells), ...Object.keys(vals)]) { const r = parseRef(k); if (r) { maxC = Math.max(maxC, r[0]); maxR = Math.max(maxR, r[1]) } }
+  const want = range ? parseRange(range) : null
+  if (range && !want) throw new Error(`Ungültiger Bereich „${range}“. Beispiel: A1:F200`)
+  const c0 = want ? want.c0 : 0; const r0 = want ? want.r0 : 0
+  const c1 = want ? Math.min(want.c1, maxC) : maxC
+  let r1 = want ? Math.min(want.r1, maxR) : maxR
+  let rest = 0
+  if (!want && r1 + 1 > MAX_ROWS) { rest = r1 + 1 - MAX_ROWS; r1 = MAX_ROWS - 1 }
+  const inside = k => { const r = parseRef(k); return r && r[0] >= c0 && r[0] <= c1 && r[1] >= r0 && r[1] <= r1 }
   const rows = []
-  if (Object.keys(cells).length) {
-    rows.push(['', ...Array.from({ length: maxC + 1 }, (_, c) => colName(c))].join(' | '))
-    for (let r = 0; r <= maxR; r++) rows.push([String(r + 1), ...Array.from({ length: maxC + 1 }, (_, c) => display(vals[colName(c) + (r + 1)] ?? ''))].join(' | '))
+  if (c1 >= c0 && r1 >= r0) {
+    rows.push(['', ...Array.from({ length: c1 - c0 + 1 }, (_, i) => colName(c0 + i))].join(' | '))
+    for (let r = r0; r <= r1; r++) rows.push([String(r + 1), ...Array.from({ length: c1 - c0 + 1 }, (_, i) => display(vals[colName(c0 + i) + (r + 1)] ?? ''))].join(' | '))
   }
-  const formulas = Object.fromEntries(Object.entries(cells).filter(([, v]) => String(v).startsWith('=')))
-  const out = { tabelle: rows.join('\n'), formeln: formulas, zellen: cells }
+  const own = Object.fromEntries(Object.entries(cells).filter(([k]) => inside(k)))
+  const formulas = Object.fromEntries(Object.entries(own).filter(([, v]) => String(v).startsWith('=')))
+  const out = { tabelle: rows.join('\n'), formeln: formulas, zellen: own }
+  const sp = spills(vals)
+  if (Object.keys(sp).length) out.ueberlauf = { hinweis: 'Diese Bereiche füllt eine Formel automatisch (Überlauf). Nicht hineinschreiben, sonst entsteht #SPILL!.', bereiche: sp }
+  if (want || rest) out.bereich = `${colName(c0)}${r0 + 1}:${colName(Math.max(c1, c0))}${Math.max(r1, r0) + 1}`
+  if (maxR >= 0) out.groesse = `${colName(Math.max(maxC, 0))}${maxR + 1}`
+  if (rest) out.weitere_zeilen = `${rest} weitere Zeilen nicht gezeigt. Mit read und range (z. B. "A${MAX_ROWS + 1}:${colName(Math.max(maxC, 0))}${Math.min(maxR + 1, MAX_ROWS * 2)}") weiterlesen.`
   if (views.length) out.auswertungen = viewsView(cells, views, vals)
   return out
 }
-function content (room) {
-  if (room.kind === 'sheet') return sheetView(room.cells.toJSON(), room.views.toArray())
+function content (room, opts = {}) {
+  if (room.kind === 'sheet') return sheetView(room.cells.toJSON(), room.views.toArray(), opts)
   if (room.kind === 'slides') return { folien: room.slides.toArray().map((m, i) => ({ nr: i + 1, ...m.toJSON() })) }
   if (room.kind === 'app') return { code: room.text.toString(), daten: room.data.toJSON() }
   const md = room.text.toString()
@@ -148,11 +173,21 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
   tool('whoami', 'Zeigt, als wer du hier arbeitest und für wen.', {}, async () =>
     ok({ du: actor.name, art: actor.kind, im_auftrag_von: principal?.name, oberflaeche: PUBLIC_URL }))
 
-  tool('list', 'Listet Texte, Tabellen, Folien und Apps, auf die du Zugriff hast.', { kind: KIND.optional() }, async ({ kind }) =>
-    ok(docs.listDocs(actor).filter(m => !kind || docs.kindOf(m) === kind).map(m => ({
-      id: m.id, art: docs.kindOf(m), titel: m.title, besitzer: person(m.owner)?.name, fuer_alle: m.team,
-      geaendert: new Date(m.updated).toISOString(), gerade_da: docs.presence(m.id).map(u => u.name), link: link(m.id)
-    }))))
+  const PAGE = {
+    limit: z.number().int().min(1).max(MAX_LIMIT).optional().describe(`Höchstens so viele (Standard ${DEFAULT_LIMIT}, max. ${MAX_LIMIT})`),
+    cursor: z.string().max(200).optional().describe('Für die nächste Seite: next aus der vorigen Antwort')
+  }
+  tool('list', 'Listet Texte, Tabellen, Folien und Apps, auf die du Zugriff hast, zuletzt geänderte zuerst. Seitenweise: gibt next zurück, wenn es mehr gibt (dann mit cursor weiterlesen).', { kind: KIND.optional(), ...PAGE }, async ({ kind, limit, cursor }) => {
+    const page = paginate(docs.listDocs(actor).filter(m => !kind || docs.kindOf(m) === kind), { limit, cursor })
+    return ok({
+      eintraege: page.items.map(m => ({
+        id: m.id, art: docs.kindOf(m), titel: m.title, besitzer: person(m.owner)?.name, fuer_alle: m.team,
+        geaendert: new Date(m.updated).toISOString(), gerade_da: docs.presence(m.id).map(u => u.name), link: link(m.id)
+      })),
+      gesamt: page.total,
+      next: page.next
+    })
+  })
 
   tool('create', 'Legt ein Werkzeug an und zeigt es an. Arten: text (Markdown), sheet (Tabelle mit Formeln), slides (Folien), app (HTML-App wie ein Claude-Artefakt). Besitzer ist die Person, für die du arbeitest.', {
     kind: KIND,
@@ -179,13 +214,16 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     return opened(meta, `„${meta.title}“ ist geöffnet: ${link(id)}`)
   }, withUi)
 
-  tool('read', 'Liest ein Werkzeug: Inhalt (Text, Tabelle mit berechneten Werten, Folien oder App-Code), offene Kommentare und wer gerade darin ist.', { id: z.string() }, async ({ id }) => {
+  tool('read', 'Liest ein Werkzeug: Inhalt (Text, Tabelle mit berechneten Werten, Folien oder App-Code), offene Kommentare und wer gerade darin ist. Große Tabellen: mit range (z. B. "A1:F200") einen Ausschnitt lesen.', {
+    id: z.string(), range: z.string().max(40).optional().describe('Nur Tabellen: Bereich wie "A1:F200"')
+  }, async ({ id, range }) => {
     const meta = need(id)
+    if (range && docs.kindOf(meta) !== 'sheet') return fail('range gibt es nur für Tabellen.')
     const room = docs.getRoom(id)
     return ok({
       id, art: docs.kindOf(meta), titel: meta.title, link: link(id), so_aendern: HOW[docs.kindOf(meta)],
       gerade_da: docs.presence(id), offene_kommentare: docs.comments(id).filter(c => !c.resolved),
-      ...content(room)
+      ...content(room, { range })
     })
   })
 
@@ -385,13 +423,18 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     return ok(`Version ${v} wiederhergestellt.`)
   })
 
-  tool('search', 'Sucht in allen Werkzeugen, auf die du Zugriff hast (Titel und Inhalt, ohne Groß-/Kleinschreibung). Gibt Treffer mit Ausschnitt zurück.', {
-    query: z.string().min(2), kind: KIND.optional()
-  }, async ({ query, kind }) => {
+  tool('search', 'Sucht in allen Werkzeugen, auf die du Zugriff hast (Titel und Inhalt, ohne Groß-/Kleinschreibung), zuletzt geänderte zuerst. Gibt Treffer mit Ausschnitt zurück; next, wenn weiter gesucht werden kann (dann mit cursor).', {
+    query: z.string().min(2), kind: KIND.optional(), ...PAGE
+  }, async ({ query, kind, limit, cursor }) => {
     const q = query.toLowerCase()
+    const n = Math.max(1, Math.min(MAX_LIMIT, limit || 25))
+    const after = decodeCursor(cursor)
+    const all = docs.listDocs(actor).filter(m => !kind || docs.kindOf(m) === kind).sort(order)
     const hits = []
-    for (const m of docs.listDocs(actor)) {
-      if (kind && docs.kindOf(m) !== kind) continue
+    let next = null
+    for (const m of all) {
+      if (after && order(m, after) <= 0) continue
+      if (hits.length >= n) { next = encodeCursor(hits.at(-1)._m); break }
       const inTitle = m.title.toLowerCase().includes(q)
       let text = ''
       try {
@@ -403,10 +446,10 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
       const i = text.toLowerCase().indexOf(q)
       if (!inTitle && i < 0) continue
       const snip = i < 0 ? '' : (i > 60 ? '…' : '') + text.slice(Math.max(0, i - 60), i + q.length + 80).replace(/\s+/g, ' ') + '…'
-      hits.push({ id: m.id, art: docs.kindOf(m), titel: m.title, ausschnitt: snip, link: link(m.id) })
-      if (hits.length >= 25) break
+      hits.push({ id: m.id, art: docs.kindOf(m), titel: m.title, ausschnitt: snip, link: link(m.id), _m: m })
     }
-    return ok(hits.length ? hits : `Nichts gefunden für „${query}“.`)
+    if (!hits.length) return ok(`Nichts ${cursor ? 'mehr ' : ''}gefunden für „${query}“.`)
+    return ok({ treffer: hits.map(({ _m, ...h }) => h), next })
   })
 
   tool('copy', 'Kopiert ein Werkzeug als Vorlage (Blaupause): neuer Besitzer ist die Person, für die du arbeitest. Bei Apps wird nur der Code kopiert, nicht die gespeicherten Daten.', {

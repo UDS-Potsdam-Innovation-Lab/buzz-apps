@@ -4,6 +4,14 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Agenten: Tabellen in Ausschnitten, Listen seitenweise',
+    punkte: [
+      ['besser', 'Agenten sehen beim Lesen einer Tabelle auch die übergelaufenen Ergebnisse von FILTER, SORTIEREN und Co. und wissen, welche Zellen sie nicht beschreiben sollen.'],
+      ['neu', 'Große Tabellen lesen Agenten jetzt in Ausschnitten (z. B. A1:F200), statt alles auf einmal zu laden.'],
+      ['neu', 'Agenten blättern bei list und search seitenweise (Standard 50, höchstens 200 je Abruf), statt immer alles auf einmal zu bekommen.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Übersicht bleibt schnell, auch mit vielen Dokumenten',
     punkte: [
       ['besser', 'Die Übersicht zeigt die neuesten 24 Dokumente, weitere mit „Mehr laden“. Die Filter Meine, Mit mir geteilt und die Arten fragen dabei den Server und finden so auch ältere Dokumente.']
