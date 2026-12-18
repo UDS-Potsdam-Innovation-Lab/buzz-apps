@@ -256,3 +256,8 @@ a.chip { text-decoration: none; }
 .who { vertical-align: middle; flex: none; }
 .who-cell { width: 40px; }
 .act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tool-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; margin: 6px 0; }
+.tool-checks label { font-size: 13px; gap: 6px; }
+.rights .stack { gap: 4px; }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
+.side p { margin: 0; }

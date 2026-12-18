@@ -79,6 +79,7 @@ export function copyDoc (actor, id, title) {
   if (room.kind === 'slides') data = JSON.stringify(JSON.parse(data).map(({ id: _, ...s }) => s))
   const meta = createDoc(actor, title, data, kindOf(src))
   meta.copiedFrom = id
+  if (src.policy) meta.policy = { ...src.policy }
   save()
   return meta
 }

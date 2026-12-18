@@ -2,6 +2,7 @@
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import { kindArt, whoArt } from '../shared/art.js'
+import { DEFAULT_POLICY, READ_TOOLS, WRITE_TOOLS } from '../shared/policy.js'
 
 // localStorage ist in abgeschotteten iframes (MCP App) gesperrt: dann nur im Speicher
 const mem = new Map()
@@ -186,6 +187,28 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
     loadVersions()
   })
 
+  // App-Rechte: Besitzer:in legt fest, alle sehen sie; die eigene Zustimmung lässt sich zurücksetzen
+  function appRights () {
+    const p = { ...DEFAULT_POLICY, ...(cfg.policy || {}) }
+    const chk = (n, on, label) => `<label class="check"><input type="checkbox" name="${n}" value="1" ${on ? 'checked' : ''} ${cfg.isOwner ? '' : 'disabled'}> ${label}</label>`
+    const radio = (v, label) => `<label class="check"><input type="radio" name="tools" value="${v}" ${p.tools === v ? 'checked' : ''} ${cfg.isOwner ? '' : 'disabled'}> ${label}</label>`
+    const all = [...READ_TOOLS.filter(t => t !== 'open'), ...WRITE_TOOLS]
+    return `<form method="post" action="/d/${esc(cfg.docId)}/policy" class="stack mt rights"><h3>App-Rechte</h3>
+      <p class="muted small">${cfg.isOwner ? 'Was diese App für alle darf, die sie benutzen. Der Server erzwingt das.' : 'Festgelegt von der besitzenden Person.'}</p>
+      <div class="stack small"><b>Werkzeuge</b>${radio('none', 'keine')}${radio('read', 'nur lesen')}${radio('write', 'lesen und ändern (jede Änderung wird bestätigt)')}</div>
+      <details class="small"><summary>Einzelne Werkzeuge sperren${p.deny.length ? ` (${p.deny.length})` : ''}</summary><div class="tool-checks">${all.map(t => `<label class="check"><input type="checkbox" class="deny" value="${t}" ${p.deny.includes(t) ? 'checked' : ''} ${cfg.isOwner ? '' : 'disabled'}> <code>${t}</code></label>`).join('')}</div></details>
+      <div class="stack small"><b>Sonstiges</b>${chk('llm', p.llm, 'KI nutzen (collabhub.llm)')}${chk('mine', p.mine, 'Persönlicher Speicher (collabhub.mine)')}
+      <label class="check"><input type="checkbox" name="shared" value="ro" ${p.shared === 'ro' ? 'checked' : ''} ${cfg.isOwner ? '' : 'disabled'}> Gemeinsamer Speicher nur lesen</label></div>
+      <input type="hidden" name="deny" value="${esc(p.deny.join(','))}">
+      ${cfg.isOwner ? '<button class="btn small">Rechte speichern</button>' : ''}
+      <button class="btn ghost small" type="button" id="resetconsent">Meine Zustimmung zurücksetzen</button>
+    </form>`
+  }
+  side.addEventListener('change', e => {
+    const f = e.target.closest('form.rights'); if (!f || !e.target.classList.contains('deny')) return
+    f.querySelector('[name=deny]').value = [...f.querySelectorAll('.deny:checked')].map(i => i.value).join(',')
+  })
+
   // Teilen (nur im Browser)
   function renderShare () {
     const s = side.querySelector('[data-p=share]')
@@ -199,7 +222,10 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
         <p class="muted small">Agenten arbeiten im Auftrag einer Person und haben deren Rechte.</p>
         <form method="post" action="${action}" id="delform"><input type="hidden" name="delete" value="1"><button class="btn danger small" type="button" id="delbtn">Löschen</button></form>`
       : `<p class="muted small">${sh.team ? 'Für alle im Team sichtbar.' : 'Mit dir geteilt.'}</p>`) +
+      (cfg.kind === 'app' ? appRights() : '') +
       `<form method="post" action="/d/${esc(cfg.docId)}/copy" class="stack mt"><h3>Als Vorlage nutzen</h3><p class="muted small">Legt eine eigene Kopie an, die dir gehört. Bei Apps wird nur der Code kopiert, nicht die gespeicherten Daten.</p><button class="btn small">Als Vorlage kopieren</button></form>`
+    const rs = $('#resetconsent', s)
+    if (rs) rs.onclick = () => { ctx.resetConsent?.(); rs.textContent = 'Zurückgesetzt'; rs.disabled = true }
     const del = $('#delbtn', s)
     if (del) del.onclick = () => { if (del.dataset.armed === '1') $('#delform', s).submit(); else { del.dataset.armed = '1'; del.textContent = 'Wirklich löschen? Nochmal klicken' } }
   }
@@ -234,5 +260,6 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
     ctx.initView = () => set(mode)
   }
   ctx.tools = $('#kind-tools', app)
+  if (!cfg.embed) { const want = new URLSearchParams(location.search).get('panel'); if (want) setTimeout(() => app.querySelector(`[data-panel="${CSS.escape(want)}"]`)?.click(), 0) }
   return ctx
 }

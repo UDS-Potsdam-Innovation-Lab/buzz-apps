@@ -1,6 +1,7 @@
 // App (generisches Artefakt): HTML-Code in Y.Text 'md', läuft abgeschottet im iframe (sandbox ohne same-origin).
 // Schnittstelle in der App: window.collabhub (siehe BRIDGE; window.werkzeuge bleibt als Alias für ältere Apps). Alles läuft über postMessage an diese Seite.
 import { EditorView, basicSetup } from 'codemirror'
+import { DEFAULT_POLICY, READ_TOOLS, toolBlocked } from '../../shared/policy.js'
 import { html } from '@codemirror/lang-html'
 import { EditorState } from '@codemirror/state'
 import { yCollab } from 'y-codemirror.next'
@@ -9,7 +10,7 @@ import { api, esc, store } from '../core.js'
 
 export const VIEWS = [['code', 'Code'], ['split', 'Beides'], ['run', 'App']]
 export const NARROW_VIEW = 'run'
-const READ_ONLY = new Set(['whoami', 'list', 'read', 'history'])
+const READ_ONLY = new Set(READ_TOOLS)
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; " +
   "style-src 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; " +
@@ -41,6 +42,7 @@ export const declaredTools = code => {
 
 export function mount (ctx) {
   const { conn, work, cfg } = ctx
+  const policy = { ...DEFAULT_POLICY, ...(cfg.policy || {}) }
   const ytext = conn.ydoc.getText('md')
   const data = conn.ydoc.getMap('data')
   work.classList.add('split-work', 'app-work')
@@ -76,29 +78,49 @@ export function mount (ctx) {
     gate.hidden = false
     gate.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; gate.hidden = true; resolve(b.dataset.a === '1') }
   })
-  const consentKey = () => `wk.consent.${cfg.docId}`
-  async function consent (tools) {
-    const want = [...tools].sort().join(',')
-    if (store.get(consentKey()) === want) return true
-    const okd = await ask(`<b>Diese App möchte Werkzeuge in deinem Namen nutzen:</b> ${tools.map(t => `<code>${esc(t)}</code>`).join(' ')}<br><span class="muted small">Lesen geht danach ohne Rückfrage; jede Änderung bestätigst du einzeln.</span>`)
-    if (okd) store.set(consentKey(), want)
-    return okd
+  // Zustimmung der Person, die die App benutzt: pro Werkzeug abwählbar, gespeichert pro Dokument und Werkzeugliste
+  const consentKey = () => `wk.consent2.${cfg.docId}`
+  const usable = () => declaredTools(ytext.toString()).filter(t => !toolBlocked(policy, t))
+  function consented (tools) {
+    try { const c = JSON.parse(store.get(consentKey()) || 'null'); if (c && c.want === [...tools].sort().join(',')) return c.allowed } catch {}
+    return null
   }
+  async function consent (tools) {
+    const have = consented(tools)
+    if (have) return have
+    const allowed = await new Promise(resolve => {
+      gate.innerHTML = `<b>Diese App möchte Werkzeuge in deinem Namen nutzen.</b> Wähle ab, was sie nicht darf:
+        <div class="tool-checks">${tools.map(t => `<label class="check"><input type="checkbox" value="${esc(t)}" checked> <code>${esc(t)}</code> <span class="badge">${READ_TOOLS.includes(t) ? 'liest' : 'ändert'}</span></label>`).join('')}</div>
+        <span class="muted small">Lesen geht danach ohne Rückfrage, jede Änderung bestätigst du einzeln. Zurücksetzen unter „Teilen“.</span>
+        <div class="row"><button class="btn primary small" data-a="1">Auswahl erlauben</button><button class="btn ghost small" data-a="0">Nichts erlauben</button></div>`
+      gate.hidden = false
+      gate.onclick = e => {
+        const b = e.target.closest('[data-a]'); if (!b) return
+        gate.hidden = true
+        resolve(b.dataset.a === '1' ? [...gate.querySelectorAll('input:checked')].map(i => i.value) : [])
+      }
+    })
+    store.set(consentKey(), JSON.stringify({ want: [...tools].sort().join(','), allowed }))
+    return allowed
+  }
+  ctx.resetConsent = () => store.set(consentKey(), '')
 
   const handlers = {
     get: ({ k }) => data.get(String(k)) ?? null,
-    set: ({ k, v }) => { const s = JSON.stringify(v ?? null); if (s.length > 256 * 1024) throw new Error('Wert zu groß (max. 256 KB)'); data.set(String(k), JSON.parse(s)); return true },
-    del: ({ k }) => { data.delete(String(k)); return true },
+    set: ({ k, v }) => { if (policy.shared === 'ro') throw new Error('Gemeinsamer Speicher ist für diese App nur lesbar.'); const s = JSON.stringify(v ?? null); if (s.length > 256 * 1024) throw new Error('Wert zu groß (max. 256 KB)'); data.set(String(k), JSON.parse(s)); return true },
+    del: ({ k }) => { if (policy.shared === 'ro') throw new Error('Gemeinsamer Speicher ist für diese App nur lesbar.'); data.delete(String(k)); return true },
     keys: () => [...data.keys()],
     me: () => ({ name: cfg.me.name, id: cfg.me.id }),
     'mine.get': async ({ k }) => (await (await api(cfg, `/api/kv/${cfg.docId}?k=${encodeURIComponent(k)}`)).json()).value ?? null,
     'mine.set': async ({ k, v }) => { const r = await api(cfg, `/api/kv/${cfg.docId}`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ k, v }) }); if (!r.ok) throw new Error((await r.json()).error); return true },
     llm: async (args) => { const r = await api(cfg, '/api/llm', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ ...args, doc: cfg.docId }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j.text },
-    'tools.list': () => declaredTools(ytext.toString()),
+    'tools.list': () => { const u = usable(); const c = consented(u); return c ? u.filter(t => c.includes(t)) : u },
     'tools.call': async ({ name, args }) => {
       const declared = declaredTools(ytext.toString())
       if (!declared.includes(name)) throw new Error(`Tool ${name} ist nicht in <meta name="collabhub-tools"> erklärt`)
-      if (!(await consent(declared))) throw new Error('Abgelehnt')
+      const blocked = toolBlocked(policy, name, args)
+      if (blocked) throw new Error(blocked)
+      if (!(await consent(usable())).includes(name)) throw new Error(`Du hast ${name} für diese App nicht erlaubt.`)
       if (!READ_ONLY.has(name) && !(await ask(`<b>Die App möchte ändern:</b> <code>${esc(name)}</code><pre>${esc(JSON.stringify(args, null, 1).slice(0, 600))}</pre>`))) throw new Error('Abgelehnt')
       const r = await api(cfg, '/api/tool', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ name, args, doc: cfg.docId }) })
       const j = await r.json()

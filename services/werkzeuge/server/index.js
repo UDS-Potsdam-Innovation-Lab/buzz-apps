@@ -13,6 +13,7 @@ import { buildServer } from './mcp.js'
 import * as kv from './kv.js'
 import * as pages from './pages.js'
 import * as audit from './audit.js'
+import { policyOf, toolBlocked, DEFAULT_POLICY } from '../shared/policy.js'
 
 const PORT = Number(process.env.PORT || 3000)
 const URL_ = auth.PUBLIC_URL
@@ -191,6 +192,21 @@ function docAccess (req, res, id) {
   return { meta, who }
 }
 
+// App-Rechte festlegen (nur Besitzer:in)
+app.post('/d/:id/policy', needLogin, form, sameOrigin, (req, res) => {
+  const meta = docs.getMeta(req.params.id)
+  if (!meta || !docs.isOwner(req.person, meta)) return res.status(403).send(pages.message('Nicht erlaubt', 'Nur die besitzende Person kann die Rechte der App ändern.'))
+  const b = req.body
+  meta.policy = {
+    tools: ['none', 'read', 'write'].includes(b.tools) ? b.tools : DEFAULT_POLICY.tools,
+    deny: String(b.deny || '').split(/[\s,]+/).filter(Boolean).slice(0, 50),
+    llm: b.llm === '1', mine: b.mine === '1', shared: b.shared === 'ro' ? 'ro' : 'rw'
+  }
+  save()
+  audit.log(req.person, { tool: 'app_rechte', doc: meta.id, via: 'web' })
+  res.redirect(303, `/d/${meta.id}?panel=share`)
+})
+
 // Als Vorlage kopieren (Blaupause)
 app.post('/d/:id/copy', needLogin, form, sameOrigin, (req, res) => {
   const meta = docs.getMeta(req.params.id)
@@ -216,6 +232,7 @@ app.get('/d/:id', needLogin, (req, res) => {
       docId: meta.id, kind: docs.kindOf(meta), title: meta.title, popout: req.query.popout === '1',
       me: { id: req.person.id, name: req.person.name, color: req.person.color },
       isOwner: docs.isOwner(req.person, meta),
+      policy: policyOf(meta),
       share: {
         owner: owner?.name, team: meta.team,
         editors: editors.map(e => ({ id: e.id, name: e.name, color: e.color, kind: e.kind })),
@@ -258,17 +275,19 @@ app.post('/d/:id/restore', cors, textJson, (req, res) => {
 // Einbettung (MCP App): wer bin ich, was ist das
 app.get('/api/embed/:id', cors, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
-  res.json({ docId: a.meta.id, kind: docs.kindOf(a.meta), title: a.meta.title, me: { id: a.who.id, name: a.who.name, color: a.who.color }, isOwner: docs.isOwner(a.who, a.meta) })
+  res.json({ docId: a.meta.id, kind: docs.kindOf(a.meta), title: a.meta.title, me: { id: a.who.id, name: a.who.name, color: a.who.color }, isOwner: docs.isOwner(a.who, a.meta), policy: policyOf(a.meta) })
 })
 
 // App-Schnittstelle: Speicher pro Person
 app.get('/api/kv/:id', cors, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
+  if (!policyOf(a.meta).mine) return res.status(403).json({ error: 'Diese App darf keinen persönlichen Speicher nutzen.' })
   res.json({ value: kv.get(a.meta.id, a.who.id, String(req.query.k || '')) })
 })
 app.post('/api/kv/:id', cors, textJson, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return
   const { k, v } = body(req)
+  if (!policyOf(a.meta).mine) return res.status(403).json({ error: 'Diese App darf keinen persönlichen Speicher nutzen.' })
   try { kv.set(a.meta.id, a.who.id, String(k || ''), v); res.json({ ok: true }) } catch (e) { res.status(400).json({ error: e.message }) }
 })
 
@@ -277,6 +296,7 @@ const llmUse = new Map()
 app.post('/api/llm', cors, textJson, async (req, res) => {
   const b = body(req)
   const a = docAccess(req, res, String(b.doc || '')); if (!a) return
+  if (!policyOf(a.meta).llm) return res.status(403).json({ error: 'Diese App darf keine KI nutzen.' })
   if (!process.env.ANTHROPIC_API_KEY) return res.status(501).json({ error: 'KI ist auf diesem Server noch nicht eingerichtet.' })
   const hour = Math.floor(Date.now() / 3600e3)
   const key = `${a.who.id}:${hour}`
@@ -303,6 +323,8 @@ app.post('/api/tool', cors, textJson, async (req, res) => {
   const a = docAccess(req, res, String(b.doc || '')); if (!a) return
   const t = buildServer(a.who, { via: req.query.t ? 'embed' : 'app' }).handlers[String(b.name)]
   if (!t || ['share', 'open', 'whoami'].includes(b.name)) return res.status(404).json({ error: `Unbekanntes Tool ${b.name}` })
+  const blocked = toolBlocked(policyOf(a.meta), String(b.name), b.args)
+  if (blocked) { audit.log(a.who, { tool: String(b.name), doc: a.meta.id, via: req.query.t ? 'embed' : 'app', ok: false, note: blocked }); return res.status(403).json({ error: blocked }) }
   const r = await t(b.args || {})
   res.json({ text: r.content?.[0]?.text ?? '', isError: !!r.isError })
 })
