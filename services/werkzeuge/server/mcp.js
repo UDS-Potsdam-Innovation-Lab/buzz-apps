@@ -82,8 +82,8 @@ const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'ac
 const DESTRUCTIVE = new Set(['write', 'restore'])
 
 export function buildServer (actor, { via = 'mcp' } = {}) {
-  const server = new McpServer({ name: 'uds-werkzeuge', title: 'KI-CollabHub', version: '0.2.0' }, {
-    instructions: 'KI-CollabHub: gemeinsame Werkzeuge der UDS für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
+  const server = new McpServer({ name: 'collabhub', title: 'KI-CollabHub', version: '0.2.0' }, {
+    instructions: 'KI-CollabHub: gemeinsame Werkzeuge für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
       'Alles ist live geteilt: Menschen sehen im Browser deinen Namen und was du gerade änderst. Lies vor dem Ändern (read), ändere gezielt ' +
       'statt alles zu ersetzen, und nutze comment für Rückfragen. Mit open zeigst du ein Werkzeug direkt im Chat an (wo der Client das kann); ' +
       'nenne Menschen sonst den Link.'
@@ -330,6 +330,13 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     if (id) need(id)
     const rows = audit.recent({ doc: id, forPerson: id ? undefined : principal?.id, limit: limit || 30 })
     return ok(rows.map(e => ({ wann: new Date(e.at).toISOString(), wer: e.actorName, fuer: e.forName, werkzeug: e.tool, dokument: e.doc, ueber: e.via, ok: e.ok, ...(e.note ? { fehler: e.note } : {}) })))
+  })
+
+  tool('rename', 'Benennt ein Werkzeug um (Titel in Übersicht und Kopfzeile).', { id: z.string(), title: z.string().min(1).max(200) }, async ({ id, title }) => {
+    const meta = need(id)
+    meta.title = title.trim()
+    save()
+    return ok(`Heißt jetzt „${meta.title}“.`)
   })
 
   tool('share', 'Teilt ein Werkzeug (nur wenn die Person, für die du arbeitest, es besitzt): für alle im Team oder mit einer Person per E-Mail.', {

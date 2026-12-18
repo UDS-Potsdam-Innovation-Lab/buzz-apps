@@ -23,7 +23,7 @@ export function renderSlide (s) {
     case 'image': inner = `${s.title ? t : ''}<figure>${safeUrl(s.image) ? `<img src="${esc(safeUrl(s.image))}" alt="">` : '<div class="noimg">Bild-URL fehlt</div>'}<figcaption>${md(s.body)}</figcaption></figure>`; break
     default: inner = `${t}<div class="body">${md(s.body)}</div>`
   }
-  return `<div class="slide l-${esc(s.layout || 'text')}"><div class="slide-in">${inner}</div><div class="slide-foot">UDS</div></div>`
+  return `<div class="slide l-${esc(s.layout || 'text')}"><div class="slide-in">${inner}</div></div>`
 }
 
 export function mount (ctx) {

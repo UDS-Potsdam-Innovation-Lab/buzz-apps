@@ -45,7 +45,7 @@ window.addEventListener('message', ev => {
   if (m.method === 'ui/resource-teardown' && m.id != null) send({ id: m.id, result: {} })
 })
 
-request('ui/initialize', { appInfo: { name: 'uds-werkzeuge', version: '0.2.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: '2026-01-26' })
+request('ui/initialize', { appInfo: { name: 'collabhub', version: '0.2.0' }, appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] }, protocolVersion: '2026-01-26' })
   .then(r => { applyTheme(r?.hostContext); send({ method: 'ui/notifications/initialized', params: {} }) })
   .catch(() => {})
 

@@ -149,6 +149,7 @@ const TOOLS = [
   ['comment', 'Kommentar an eine Stelle hängen', 'ändert'],
   ['history / restore', 'Versionen ansehen und wiederherstellen', 'liest/ändert'],
   ['activity', 'Protokoll: welche Agenten was geändert haben', 'liest'],
+  ['rename', 'Titel ändern', 'ändert'],
   ['share', 'für das Team oder eine Person freigeben', 'ändert']
 ]
 export function help ({ me }) {
