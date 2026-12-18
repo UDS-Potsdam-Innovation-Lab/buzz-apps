@@ -2,6 +2,12 @@
 // art: neu | besser | behoben
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Alte Adresse leitet um',
+    punkte: [
+      ['behoben', 'Links auf die alte Adresse collabhub.uds.university zeigten leere Dokumente. Sie führen jetzt automatisch zu collabhub.pansophia.de, wo Anmeldung und Live-Verbindung funktionieren.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Audio-Huddles',
     punkte: [
       ['neu', 'In jedem Dokument „Huddle“: wer gerade im selben Dokument ist, kann mitsprechen. Bis zu 6 Personen, Stummschalten, Sprech-Anzeige an den Avataren.'],
