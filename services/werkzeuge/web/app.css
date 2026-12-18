@@ -308,3 +308,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .huddle-bar .hp i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 11px; background: var(--bg); color: var(--danger); border-radius: 50%; line-height: 1; padding: 1px; }
 .huddle-bar .hn { font-size: 13px; margin-right: 6px; }
 @media (prefers-reduced-motion: reduce) { .huddle-bar .hp { transition: none; } }
+
+.chg-media { margin: 16px 0 0; }
+.chg-media img, .chg-media video { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.chg-media figcaption { margin-top: 6px; }
+.only-dark { display: none !important; }
+@media (prefers-color-scheme: dark) { .only-dark { display: block !important; } .only-light { display: none !important; } }

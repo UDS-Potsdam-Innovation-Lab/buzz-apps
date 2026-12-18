@@ -248,5 +248,16 @@ export const changelog = ({ me }) => layout('Was ist neu', `${top(me)}
   ${CHANGELOG.map(e => `<section class="card changes">
     <h2>${esc(e.titel)} <span class="muted small">${esc(new Date(e.datum + 'T12:00:00Z').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))}</span></h2>
     <ul>${e.punkte.map(([a, t]) => `<li><span class="badge chg-${esc(a)}">${ART[a] || esc(a)}</span> ${esc(t)}</li>`).join('')}</ul>
+    ${(e.medien || []).map(medium).join('')}
   </section>`).join('')}
-</main>`)
+</main>
+<script>if (matchMedia('(prefers-reduced-motion: reduce)').matches) for (const v of document.querySelectorAll('.chg-media video')) { v.pause(); v.controls = true }</script>`)
+// Bild oder kurzer Clip zu einem Eintrag, passend zu hell/dunkel
+function medium (m) {
+  const src = f => `/static/neu/${encodeURIComponent(f)}?v=${V}`
+  if (/\.mp4$/.test(m.hell)) {
+    const vid = (f, cls) => `<video class="${cls}" src="${src(f)}" autoplay muted loop playsinline preload="metadata" aria-label="${esc(m.alt)}"></video>`
+    return `<figure class="chg-media">${m.dunkel ? vid(m.hell, 'only-light') + vid(m.dunkel, 'only-dark') : vid(m.hell, '')}<figcaption class="muted small">${esc(m.alt)}</figcaption></figure>`
+  }
+  return `<figure class="chg-media"><picture>${m.dunkel ? `<source srcset="${src(m.dunkel)}" media="(prefers-color-scheme: dark)">` : ''}<img src="${src(m.hell)}" alt="${esc(m.alt)}" loading="lazy"></picture><figcaption class="muted small">${esc(m.alt)}</figcaption></figure>`
+}

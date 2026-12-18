@@ -1,8 +1,11 @@
 // Änderungsprotokoll für /neu. Neueste Einträge oben. Bei jeder sichtbaren Änderung ergänzen.
 // art: neu | besser | behoben
+// medien (optional): Bilder (.webp) oder kurze Clips (.mp4, ohne Ton, Schleife) aus web/neu, je hell und dunkel.
+// Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
     datum: '2026-12-18', titel: 'Diagramme und Pivot-Tabellen',
+    medien: [{ hell: 'diagramme-light.mp4', dunkel: 'diagramme-dark.mp4', alt: 'Bereich markieren, „+ Diagramm“ wählen, speichern – ändert sich eine Zahl, wächst der Balken mit.' }],
     punkte: [
       ['neu', 'Tabellen: Bereich markieren (Shift+Klick, Ziehen oder Shift+Pfeile) und „+ Diagramm“ (Balken, Linie, Torte) oder „+ Pivot“ wählen. Die Auswertung erscheint neben der Tabelle und rechnet live mit, wenn sich Zahlen ändern.'],
       ['neu', 'Agenten legen Diagramme und Pivots mit dem Werkzeug sheet_view an; beim Lesen einer Tabelle sehen sie die Ergebnisse mit.'],
@@ -17,6 +20,7 @@ export const CHANGELOG = [
   },
   {
     datum: '2026-12-18', titel: 'Audio-Huddles',
+    medien: [{ hell: 'huddle-light.webp', alt: 'Huddle-Leiste über dem Dokument: wer spricht, Stummschalten, Verlassen.' }],
     punkte: [
       ['neu', 'In jedem Dokument „Huddle“: wer gerade im selben Dokument ist, kann mitsprechen. Bis zu 6 Personen, Stummschalten, Sprech-Anzeige an den Avataren.'],
       ['neu', 'Der Ton läuft direkt zwischen den Browsern (WebRTC); der Hub vermittelt nur die Verbindung und speichert nichts.']
@@ -24,6 +28,7 @@ export const CHANGELOG = [
   },
   {
     datum: '2026-12-18', titel: 'Bessere Apps',
+    medien: [{ hell: 'apps-light.webp', dunkel: 'apps-dark.webp', alt: 'Neue App mit Grundgerüst: Code links, laufende App rechts.' }],
     punkte: [
       ['neu', 'Leitfaden für Agenten (Werkzeug app_guide): was in Apps geht, die Schnittstelle collabhub und Gestaltungsregeln. Nach dem Vorbild von nod.'],
       ['besser', 'Neue Apps starten mit einem Grundgerüst in hell und dunkel im Stil des Hubs, das auch schmal neben dem Chat funktioniert.']
@@ -31,6 +36,7 @@ export const CHANGELOG = [
   },
   {
     datum: '2026-12-18', titel: 'PowerPoint',
+    medien: [{ hell: 'powerpoint-light.webp', dunkel: 'powerpoint-dark.webp', alt: 'Importierter Foliensatz mit Knopf „↓ pptx“ zum Herunterladen.' }],
     punkte: [
       ['neu', 'Folien als PowerPoint herunterladen („↓ pptx“). Renderer aus Cloudflare OS.'],
       ['neu', 'PowerPoint importieren: Titel, Texte, Stichpunkte, zwei Spalten und Sprechernotizen werden zu Folien (Bilder noch nicht).'],
@@ -39,6 +45,7 @@ export const CHANGELOG = [
   },
   {
     datum: '2026-12-18', titel: 'Tabellen wie in Excel',
+    medien: [{ hell: 'tabellen-light.webp', dunkel: 'tabellen-dark.webp', alt: 'Importierte Tabelle mit deutschen Formeln wie SUMME und SVERWEIS.' }],
     punkte: [
       ['neu', 'Rund 140 Excel-Funktionen (SVERWEIS, SUMMEWENNS, WENNFEHLER, INDEX/VERGLEICH, Datum, Text …), deutsch mit „;“ oder englisch mit „,“. Rechenkern aus Cloudflare OS.'],
       ['neu', 'Importieren auf der Startseite: xlsx, xls, ods und csv werden zur Tabelle, Formeln bleiben erhalten.'],
