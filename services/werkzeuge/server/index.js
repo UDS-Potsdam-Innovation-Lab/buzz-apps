@@ -148,7 +148,7 @@ app.post('/docs', needLogin, form, sameOrigin, (req, res) => {
 const STARTER_APP = t => `<!doctype html>
 <html lang="de">
 <head>
-<meta name="werkzeuge-tools" content="list,read">
+<meta name="collabhub-tools" content="list,read">
 <style>
   body { font-family: system-ui, sans-serif; margin: 24px; }
   button { font: inherit; padding: 8px 16px; border-radius: 999px; border: 1px solid #ccc; cursor: pointer; }
@@ -160,9 +160,9 @@ const STARTER_APP = t => `<!doctype html>
 <button id="plus">+1</button>
 <script>
   const show = v => document.getElementById('n').textContent = v ?? 0
-  werkzeuge.get('zaehler').then(show)
-  werkzeuge.onChange((k, v) => k === 'zaehler' && show(v))
-  document.getElementById('plus').onclick = async () => werkzeuge.set('zaehler', ((await werkzeuge.get('zaehler')) || 0) + 1)
+  collabhub.get('zaehler').then(show)
+  collabhub.onChange((k, v) => k === 'zaehler' && show(v))
+  document.getElementById('plus').onclick = async () => collabhub.set('zaehler', ((await collabhub.get('zaehler')) || 0) + 1)
 </script>
 </body>
 </html>

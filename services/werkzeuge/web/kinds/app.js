@@ -1,5 +1,5 @@
 // App (generisches Artefakt): HTML-Code in Y.Text 'md', läuft abgeschottet im iframe (sandbox ohne same-origin).
-// Schnittstelle in der App: window.werkzeuge (siehe BRIDGE). Alles läuft über postMessage an diese Seite.
+// Schnittstelle in der App: window.collabhub (siehe BRIDGE; window.werkzeuge bleibt als Alias für ältere Apps). Alles läuft über postMessage an diese Seite.
 import { EditorView, basicSetup } from 'codemirror'
 import { html } from '@codemirror/lang-html'
 import { EditorState } from '@codemirror/state'
@@ -21,12 +21,12 @@ const call=(op,args)=>new Promise((ok,no)=>{const id=++n;w.set(id,{ok,no});paren
 addEventListener('message',e=>{if(e.source!==parent)return;const d=e.data||{};if(d.wk!==1)return;
 if(d.change){for(const f of L)try{f(d.change.key,d.change.value)}catch(x){console.error(x)}return}
 const p=w.get(d.id);if(!p)return;w.delete(d.id);d.error?p.no(new Error(d.error)):p.ok(d.result)});
-window.werkzeuge={get:k=>call('get',{k}),set:(k,v)=>call('set',{k,v}),delete:k=>call('del',{k}),keys:()=>call('keys',{}),
+window.collabhub={get:k=>call('get',{k}),set:(k,v)=>call('set',{k,v}),delete:k=>call('del',{k}),keys:()=>call('keys',{}),
 onChange:f=>{L.add(f);return()=>L.delete(f)},me:()=>call('me',{}),
 mine:{get:k=>call('mine.get',{k}),set:(k,v)=>call('mine.set',{k,v})},
 llm:{complete:o=>call('llm',typeof o==='string'?{prompt:o}:o)},
 tools:{list:()=>call('tools.list',{}),call:(name,args)=>call('tools.call',{name,args:args||{}})}};
-window.claude=window.claude||{complete:p=>window.werkzeuge.llm.complete(p)};
+window.werkzeuge=window.collabhub;window.claude=window.claude||{complete:p=>window.collabhub.llm.complete(p)};
 addEventListener('error',e=>parent.postMessage({wk:1,op:'log',args:{level:'error',msg:String(e.message)}},'*'));})()</script>`
 
 export function wrapApp (code) {
@@ -35,7 +35,7 @@ export function wrapApp (code) {
   return m ? m[0] + head + code.slice(m[0].length) : head + code
 }
 export const declaredTools = code => {
-  const m = /<meta\s+name=["']werkzeuge-tools["']\s+content=["']([^"']*)["']/i.exec(code)
+  const m = /<meta\s+name=["'](?:collabhub|werkzeuge)-tools["']\s+content=["']([^"']*)["']/i.exec(code)
   return m ? m[1].split(/[\s,]+/).filter(Boolean) : []
 }
 
@@ -97,7 +97,7 @@ export function mount (ctx) {
     'tools.list': () => declaredTools(ytext.toString()),
     'tools.call': async ({ name, args }) => {
       const declared = declaredTools(ytext.toString())
-      if (!declared.includes(name)) throw new Error(`Tool ${name} ist nicht in <meta name="werkzeuge-tools"> erklärt`)
+      if (!declared.includes(name)) throw new Error(`Tool ${name} ist nicht in <meta name="collabhub-tools"> erklärt`)
       if (!(await consent(declared))) throw new Error('Abgelehnt')
       if (!READ_ONLY.has(name) && !(await ask(`<b>Die App möchte ändern:</b> <code>${esc(name)}</code><pre>${esc(JSON.stringify(args, null, 1).slice(0, 600))}</pre>`))) throw new Error('Abgelehnt')
       const r = await api(cfg, '/api/tool', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ name, args, doc: cfg.docId }) })

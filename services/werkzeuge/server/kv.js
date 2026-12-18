@@ -1,4 +1,4 @@
-// Speicher pro Person und App (werkzeuge.mine.get/set). Eine JSON-Datei je App, höchstens 1 MB je Person.
+// Speicher pro Person und App (collabhub.mine.get/set). Eine JSON-Datei je App, höchstens 1 MB je Person.
 import fs from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR } from './store.js'

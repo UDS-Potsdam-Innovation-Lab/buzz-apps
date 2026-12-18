@@ -20,7 +20,7 @@ const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
   sheet: 'Zellen "A1" -> Wert oder Formel (=SUMME(A1:A3), =WENN(…;…;…), SUM/AVERAGE/MIN/MAX/COUNT/IF/ROUND/SUMIF/COUNTIF, & verbindet Text). Ändern mit sheet_set.',
   slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
-  app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await werkzeuge.get(key), await werkzeuge.set(key, value), werkzeuge.onChange(fn). Kein Netzwerkzugriff nach außen. Ändern mit write oder edit.'
+  app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Ändern mit write oder edit.'
 }
 
 // ---------- Hilfen ----------
@@ -266,7 +266,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     return ok({ erledigt: done, folien: docs.getRoom(id).slides.toArray().map((m, i) => `${i + 1}. [${m.get('id')}] ${m.get('layout')}: ${m.get('title')}`) })
   })
 
-  tool('app_data', 'App: liest oder setzt den gemeinsamen Speicher einer App (dieselben Schlüssel wie werkzeuge.get/set in der App). Ohne set nur lesen.', {
+  tool('app_data', 'App: liest oder setzt den gemeinsamen Speicher einer App (dieselben Schlüssel wie collabhub.get/set in der App). Ohne set nur lesen.', {
     id: z.string(), set: z.record(z.string(), z.any()).optional().describe('{"schluessel": Wert}; Wert null löscht')
   }, async ({ id, set }) => {
     need(id, ['app'])

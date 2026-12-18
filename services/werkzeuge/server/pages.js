@@ -211,7 +211,7 @@ collabhub tools                 # alle Werkzeuge mit Beschreibung</code></pre>
   <section id="werkzeuge"><h2>Werkzeuge</h2><div class="card"><table><tbody>
     ${TOOLS.map(([n, d, k]) => `<tr><td><code>${n}</code></td><td class="small">${d}</td><td><span class="badge">${k}</span></td></tr>`).join('')}
   </tbody></table>
-  <p class="muted small">Apps (wie Claude-Artefakte) können dieselben Werkzeuge nutzen: <code>werkzeuge.tools.call(name, args)</code>, mit den Rechten der Person, die die App gerade benutzt. Ändernde Aufrufe bestätigt die Person einzeln.</p></div></section>
+  <p class="muted small">Apps (wie Claude-Artefakte) können dieselben Werkzeuge nutzen: <code>collabhub.tools.call(name, args)</code>, mit den Rechten der Person, die die App gerade benutzt. Ändernde Aufrufe bestätigt die Person einzeln.</p></div></section>
 
   <section id="sicherheit"><h2>Sicherheit, wie bei Cloudflare OS</h2><div class="card"><ul class="small">
     <li><b>Im Namen einer Person:</b> jeder Agent hat höchstens die Rechte seiner Person und ist in Dokumenten als „Agent für …“ sichtbar.</li>
