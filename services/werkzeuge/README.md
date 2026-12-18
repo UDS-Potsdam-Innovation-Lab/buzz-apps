@@ -13,7 +13,6 @@ MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdo
 | Name | Bedeutung |
 |---|---|
 | `PUBLIC_URL` | öffentliche Adresse, z. B. `https://collabhub.example.org` |
-| `LEGACY_HOSTS` | optional: alte Hostnamen, kommagetrennt. Seiten leiten auf `PUBLIC_URL` um, MCP/OAuth/API laufen dort weiter |
 | `SETUP_TOKEN` | Schlüssel für die Ersteinrichtung unter `/setup?token=…` (erste Person wird Admin) |
 | `DATA_DIR` | Datenordner (Standard `/data`, als Volume einbinden) |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID` | optional: Entra-App für die Microsoft-Anmeldung, Redirect-URI `<PUBLIC_URL>/login/microsoft/callback` |

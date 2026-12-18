@@ -1,6 +1,7 @@
 // Gemeinsame Teile: Verbindung, Präsenz, Kommentare, Versionen, Kopfzeile.
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
+import { kindArt } from '../shared/art.js'
 
 // localStorage ist in abgeschotteten iframes (MCP App) gesperrt: dann nur im Speicher
 const mem = new Map()
@@ -62,7 +63,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
   const app = h(`<div class="app">
     <header class="top doc">
       ${cfg.embed ? '' : '<a class="btn ghost small" href="/" title="Zur Übersicht">←</a>'}
-      <span class="kind-badge" title="${esc(k.label)}">${k.icon}</span>
+      <span class="kind-art" title="${esc(k.label)}">${kindArt(cfg.kind, 30)}</span>
       ${cfg.isOwner && !cfg.embed ? `<form class="title-form" method="post" action="/d/${esc(cfg.docId)}/settings"><input class="title" name="title" value="${esc(cfg.title)}" aria-label="Titel"></form>` : `<span class="title">${esc(cfg.title)}</span>`}
       <div class="spacer"></div>
       <div class="avs" id="presence"></div>

@@ -20,14 +20,6 @@ const app = express()
 app.set('trust proxy', 1)
 app.disable('x-powered-by')
 app.use(cookieParser())
-// Alte Adressen (z. B. werkzeuge.uds.university): Seiten leiten auf die neue Adresse um,
-// MCP, OAuth und APIs laufen dort weiter, damit verbundene Agenten nicht neu einrichten müssen.
-const LEGACY = (process.env.LEGACY_HOSTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
-const KEEP = /^\/(mcp|\.well-known|token|register|authorize|revoke|api|static|healthz)(\/|$|\?)/
-app.use((req, res, next) => {
-  if (LEGACY.includes(req.hostname) && (req.method === 'GET' || req.method === 'HEAD') && !KEEP.test(req.path)) return res.redirect(301, URL_ + req.originalUrl)
-  next()
-})
 app.use('/static/fonts', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() })
 app.use('/static', express.static(new URL('../dist', import.meta.url).pathname, { maxAge: '1h' }))
 app.get('/healthz', (_, res) => res.json({ ok: true }))

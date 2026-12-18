@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { PUBLIC_URL } from './auth.js'
+import { heroArt, kindArt, emptyArt, plugArt } from '../shared/art.js'
 
 // Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
 const V = (() => { try { const h = crypto.createHash('sha1'); for (const f of ['app.css', 'editor.js']) h.update(fs.readFileSync(new URL('../dist/' + f, import.meta.url))); return h.digest('hex').slice(0, 10) } catch { return String(Date.now()) } })()
@@ -29,7 +30,7 @@ const top = (me, extra = '') => `<header class="top">
 export const message = (title, text) => layout(title, `${top(null)}<main class="narrow"><div class="card"><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a class="btn" href="/">Zur Übersicht</a></p></div></main>`)
 
 export const login = ({ next, ms, error, needsSetup }) => layout('Anmelden', `${top(null)}
-<main class="narrow"><div class="hero"><span class="badge">Menschen + Agenten</span><h1>Gemeinsam arbeiten</h1><p class="muted">Texte, Tabellen, Folien und Apps, an denen Menschen und Agenten zusammen schreiben.</p></div>
+<main class="narrow"><div class="hero">${heroArt()}<span class="badge">Menschen + Agenten</span><h1>Gemeinsam arbeiten</h1><p class="muted">Texte, Tabellen, Folien und Apps, an denen Menschen und Agenten zusammen schreiben.</p></div>
 <div class="card center">
   ${error ? `<p class="error">${esc(error)}</p>` : ''}
   ${ms ? `<p><a class="btn primary big" href="/login/microsoft?next=${encodeURIComponent(next)}">Mit Microsoft 365 anmelden</a></p>` : ''}
@@ -68,20 +69,20 @@ export const consent = ({ me, reqId, client }) => layout('Zugriff erlauben', `${
 export function home ({ me, docs, grants, people, ms, newKey, newLink, activity = [] }) {
   const KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
   const tiles = docs.map(d => { const k = KIND[d.kind] || KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}">
-      <div class="tile-top"><span class="kind-badge k-${esc(d.kind || 'text')}" title="${k[1]}">${k[0]}</span><span class="muted small">${k[1]}</span></div>
+      <div class="tile-top"><span class="tile-art" title="${k[1]}">${kindArt(d.kind || 'text', 40)}</span><span class="badge">${k[1]}</span></div>
       <div class="tile-title">${esc(d.title)}</div>
       <div class="muted small">${esc(d.ownerName)} · ${when(d.updated)}${d.team ? ' · für alle' : ''}</div>
       <div class="avs">${d.here.map(u => avatar(u)).join('')}</div></a>` }).join('')
   const mcpUrl = `${PUBLIC_URL}/mcp`
   return layout('Übersicht', `${top(me)}
 <main>
-  <div class="hero"><span class="badge">Menschen + Agenten</span><h1>Hallo ${esc(String(me.name || '').split(/\s+/)[0])}</h1><p class="muted">Woran arbeiten wir heute?</p></div>
+  <div class="hero">${heroArt()}<span class="badge">Menschen + Agenten</span><h1>Hallo ${esc(String(me.name || '').split(/\s+/)[0])}</h1><p class="muted">Woran arbeiten wir heute?</p></div>
   <section>
     <div class="section-head"><h2>Werkzeuge</h2>
       <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form>
     </div>
     <div class="chips" id="chips"><button class="chip on" data-k="">Alle</button><button class="chip" data-k="text">Texte</button><button class="chip" data-k="sheet">Tabellen</button><button class="chip" data-k="slides">Folien</button><button class="chip" data-k="app">Apps</button></div>
-    <div class="tiles" id="tiles">${tiles || '<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p>'}</div>
+    <div class="tiles" id="tiles">${tiles || `<div class="empty">${emptyArt()}<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p></div>`}</div>
   </section>
   <script>document.getElementById('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c===b);for(const t of document.querySelectorAll('#tiles .tile'))t.hidden=!!b.dataset.k&&t.dataset.kind!==b.dataset.k}</script>
 
@@ -89,7 +90,7 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink, activity 
     <h2>Agenten verbinden</h2>
     <div class="cols">
       <div class="card">
-        <h3>Claude, Nod und andere MCP-Programme</h3>
+        <div class="card-art">${plugArt()}</div><h3>Claude, Nod und andere MCP-Programme</h3>
         <p class="muted small">Adresse für jedes MCP-Programm. Die Anmeldung läuft über dieses Fenster, du erlaubst den Zugriff einmal.</p>
         <pre><code>${esc(mcpUrl)}</code></pre>
         <p><a class="btn small" href="/hilfe">Anleitungen für Claude, Nod und Kommandozeile</a></p>
@@ -155,7 +156,7 @@ export function help ({ me }) {
   const step = (n, t) => `<li><span class="nr">${n}</span><div>${t}</div></li>`
   return layout('Einbinden & Hilfe', `${top(me)}
 <main class="help">
-  <div class="hero"><span class="badge">Einbinden</span><h1>KI-CollabHub mit deinem Agenten</h1>
+  <div class="hero">${heroArt()}<span class="badge">Einbinden</span><h1>KI-CollabHub mit deinem Agenten</h1>
     <p class="muted">Ein MCP-Server für alle Agenten: Claude, Nod, eigene Skripte. Jeder Agent arbeitet im Namen einer Person, mit genau ihren Rechten, und ist in den Dokumenten mit Namen sichtbar.</p>
     <div class="row" style="justify-content:center"><code class="pill-code">${esc(mcp)}</code></div>
   </div>

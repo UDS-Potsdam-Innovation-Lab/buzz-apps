@@ -224,3 +224,32 @@ a.chip { text-decoration: none; }
 .steps .nr { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 999px; background: var(--main); color: var(--on-main); font: 600 12px var(--mono); }
 .help section h2 { scroll-margin-top: 16px; }
 .help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+/* Papierfalt-Illustrationen */
+.pf { overflow: visible; }
+.pf-p1 { fill: #ffffff; } .pf-p2 { fill: #ececec; } .pf-p3 { fill: #dcdcdc; }
+.pf-m1 { fill: #a8ecd4; } .pf-m2 { fill: #7ddcbc; } .pf-m3 { fill: #55c39d; } .pf-m4 { fill: #3aa582; }
+.pf-w1 { fill: #ffd8a8; } .pf-w2 { fill: #f6b878; } .pf-w3 { fill: #e99a55; }
+.pf-ink { fill: #b9b9b9; } .pf-eye { fill: #191919; }
+.pf-shadow { fill: rgba(0,0,0,.07); }
+.pf-trail { fill: none; stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 2 7; stroke-linecap: round; }
+.pf polygon { stroke: rgba(0,0,0,.05); stroke-width: .5; stroke-linejoin: round; }
+@media (prefers-color-scheme: dark) {
+  .pf-p1 { fill: #3a3a3a; } .pf-p2 { fill: #2f2f2f; } .pf-p3 { fill: #262626; }
+  .pf-m1 { fill: #6fcfae; } .pf-m2 { fill: #4fb592; } .pf-m3 { fill: #3a9878; } .pf-m4 { fill: #2b7a5f; }
+  .pf-w1 { fill: #e8b47a; } .pf-w2 { fill: #cf9358; } .pf-w3 { fill: #b27640; }
+  .pf-ink { fill: #6a6a6a; } .pf-eye { fill: #0d0d0d; } .pf-shadow { fill: rgba(0,0,0,.35); }
+  .pf polygon { stroke: rgba(255,255,255,.04); }
+}
+.hero-art { width: min(100%, 620px); height: auto; margin-bottom: 4px; }
+.float-a { animation: pf-float 6s ease-in-out infinite; }
+.float-b { animation: pf-float 4.5s ease-in-out infinite; }
+.float-c { animation: pf-float 5.2s ease-in-out .8s infinite; }
+@keyframes pf-float { 50% { translate: 0 -6px; } }
+@media (prefers-reduced-motion: reduce) { .float-a, .float-b, .float-c { animation: none; } }
+.tile-art { display: inline-flex; width: 40px; height: 40px; }
+.tile:hover .tile-art svg { transform: rotate(-4deg) scale(1.05); }
+.tile-art svg { transition: transform .2s; }
+.tile-top { justify-content: space-between; }
+.kind-art { display: inline-flex; width: 30px; height: 30px; flex: none; }
+.empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; }
+.card-art { align-self: flex-start; margin: -6px 0 -4px -8px; }
