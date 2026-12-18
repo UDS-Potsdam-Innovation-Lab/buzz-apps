@@ -8,6 +8,7 @@ import { editorTheme } from './text.js'
 import { api, esc, store } from '../core.js'
 
 export const VIEWS = [['code', 'Code'], ['split', 'Beides'], ['run', 'App']]
+export const NARROW_VIEW = 'run'
 const READ_ONLY = new Set(['whoami', 'list', 'read', 'history'])
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://cdnjs.cloudflare.com; " +

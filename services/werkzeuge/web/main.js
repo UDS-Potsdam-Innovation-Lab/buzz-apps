@@ -9,7 +9,7 @@ const KINDS = { text, sheet, slides, app }
 export function start (root, cfg) {
   const mod = KINDS[cfg.kind] || text
   const conn = connect(cfg)
-  const ctx = shell(root, cfg, conn, { views: mod.VIEWS })
+  const ctx = shell(root, cfg, conn, { views: mod.VIEWS, narrowView: mod.NARROW_VIEW })
   mod.mount(ctx)
   return ctx
 }

@@ -248,6 +248,15 @@ export function buildServer (actor) {
     return ok({ erledigt: done, folien: docs.getRoom(id).slides.toArray().map((m, i) => `${i + 1}. [${m.get('id')}] ${m.get('layout')}: ${m.get('title')}`) })
   })
 
+  tool('app_data', 'App: liest oder setzt den gemeinsamen Speicher einer App (dieselben Schlüssel wie werkzeuge.get/set in der App). Ohne set nur lesen.', {
+    id: z.string(), set: z.record(z.string(), z.any()).optional().describe('{"schluessel": Wert}; Wert null löscht')
+  }, async ({ id, set }) => {
+    need(id, ['app'])
+    const room = docs.getRoom(id)
+    if (set) room.doc.transact(() => { for (const [k, v] of Object.entries(set)) { if (v === null) room.data.delete(k); else room.data.set(k, v) } }, { actor: actor.id })
+    return ok(room.data.toJSON())
+  })
+
   // ---------- Allgemein ----------
   tool('comment', 'Schreibt einen Kommentar, optional zu einer Stelle (quote: Textstelle, Zelle wie B4 oder Folientitel). Gut für Fragen und Vorschläge an Menschen.', {
     id: z.string(), text: z.string(), quote: z.string().optional()

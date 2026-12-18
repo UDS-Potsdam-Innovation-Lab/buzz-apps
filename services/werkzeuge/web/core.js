@@ -56,7 +56,7 @@ export function avatar (u) {
 }
 
 // Kopfzeile, Arbeitsfläche und Seitenleiste aufbauen
-export function shell (root, cfg, conn, { views } = {}) {
+export function shell (root, cfg, conn, { views, narrowView } = {}) {
   const k = KINDS[cfg.kind]
   root.innerHTML = ''
   const app = h(`<div class="app">
@@ -217,7 +217,7 @@ export function shell (root, cfg, conn, { views } = {}) {
     const set = v => {
       mode = v
       store.set(key, v)
-      const eff = narrow.matches && v === 'split' ? views[0][0] : v
+      const eff = narrow.matches && v === 'split' ? (narrowView || views[0][0]) : v
       work.dataset.view = eff
       for (const b of app.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === v)
       ctx.onView?.(eff)
