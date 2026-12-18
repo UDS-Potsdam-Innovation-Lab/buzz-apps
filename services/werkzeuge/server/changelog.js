@@ -10,9 +10,9 @@ export const CHANGELOG = [
     ]
   },
   {
-    datum: '2026-12-18', titel: 'Alte Adresse leitet um',
+    datum: '2026-12-18', titel: 'Ältere Links funktionieren wieder',
     punkte: [
-      ['behoben', 'Links auf die alte Adresse collabhub.uds.university zeigten leere Dokumente. Sie führen jetzt automatisch zu collabhub.pansophia.de, wo Anmeldung und Live-Verbindung funktionieren.']
+      ['behoben', 'Ältere Links auf Dokumente zeigten nur eine leere Seite. Sie führen jetzt automatisch zur aktuellen Adresse.']
     ]
   },
   {
