@@ -149,6 +149,7 @@ const TOOLS = [
   ['write / edit', 'Text oder App-Code ersetzen bzw. gezielt ändern', 'ändert'],
   ['replace_section / insert', 'Abschnitt unter einer Überschrift ersetzen, Markdown einfügen', 'ändert'],
   ['sheet_set', 'Zellen und Formeln setzen, rund 140 Excel-Funktionen (deutsch oder englisch)', 'ändert'],
+  ['sheet_view', 'Diagramm (Balken, Linie, Torte) oder Pivot-Tabelle aus einem Bereich, rechnet live mit', 'ändert'],
   ['slides_edit', 'Folien anlegen, ändern, verschieben, löschen', 'ändert'],
   ['app_data', 'gemeinsamen Speicher einer App lesen oder setzen', 'liest/ändert'],
   ['comment', 'Kommentar an eine Stelle hängen', 'ändert'],

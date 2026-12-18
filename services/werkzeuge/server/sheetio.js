@@ -2,6 +2,7 @@
 // Bibliothek: @e965/xlsx (SheetJS Community Edition, Apache-2.0), wie in nod (n8n).
 import * as XLSX from '@e965/xlsx'
 import { computeAll, excelFormula, parseRef, colName, isErr } from '../shared/formula.js'
+import { pivotTable } from '../shared/analysis.js'
 
 export const MAX_IMPORT_CELLS = 50000
 
@@ -27,9 +28,21 @@ function worksheet (cells) {
   return ws
 }
 
-export function toXlsx (cells, title = 'Tabelle') {
+// Pivots kommen als eigene Blätter mit Werten dazu (Diagramme kann SheetJS CE nicht schreiben).
+export function toXlsx (cells, title = 'Tabelle', views = []) {
   const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, worksheet(cells), safeSheetName(title))
+  const main = safeSheetName(title)
+  XLSX.utils.book_append_sheet(wb, worksheet(cells), main)
+  const vals = views.some(v => v.kind === 'pivot') ? computeAll(cells) : null
+  const used = new Set([main])
+  views.filter(v => v.kind === 'pivot').forEach((v, i) => {
+    const p = pivotTable(vals, v)
+    if (p.error) return
+    let name = safeSheetName(v.title || `Pivot ${i + 1}`)
+    for (let n = 2; used.has(name); n++) name = safeSheetName(`${v.title || 'Pivot'} ${n}`)
+    used.add(name)
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([p.header, ...p.rows]), name)
+  })
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx', compression: true })
 }
 

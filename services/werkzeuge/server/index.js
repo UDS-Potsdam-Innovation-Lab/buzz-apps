@@ -234,7 +234,7 @@ app.get('/d/:id/export.:fmt', needLogin, async (req, res) => {
   }
   const cells = docs.getRoom(meta.id).cells.toJSON()
   if (fmt === 'csv') return res.type('text/csv; charset=utf-8').send(sheetio.toCsv(cells))
-  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(sheetio.toXlsx(cells, meta.title))
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(sheetio.toXlsx(cells, meta.title, docs.getRoom(meta.id).views.toArray()))
 })
 app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit: '10mb' }), (req, res) => {
   const filename = decodeURIComponent(String(req.get('x-filename') || 'Import.xlsx'))

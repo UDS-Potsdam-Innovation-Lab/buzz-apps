@@ -2,6 +2,14 @@
 // art: neu | besser | behoben
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Diagramme und Pivot-Tabellen',
+    punkte: [
+      ['neu', 'Tabellen: Bereich markieren (Shift+Klick, Ziehen oder Shift+Pfeile) und „+ Diagramm“ (Balken, Linie, Torte) oder „+ Pivot“ wählen. Die Auswertung erscheint neben der Tabelle und rechnet live mit, wenn sich Zahlen ändern.'],
+      ['neu', 'Agenten legen Diagramme und Pivots mit dem Werkzeug sheet_view an; beim Lesen einer Tabelle sehen sie die Ergebnisse mit.'],
+      ['besser', 'Markierte Bereiche lassen sich kopieren und auf einmal leeren. Beim Excel-Export kommt jede Pivot-Tabelle als eigenes Blatt mit.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Alte Adresse leitet um',
     punkte: [
       ['behoben', 'Links auf die alte Adresse collabhub.uds.university zeigten leere Dokumente. Sie führen jetzt automatisch zu collabhub.pansophia.de, wo Anmeldung und Live-Verbindung funktionieren.']

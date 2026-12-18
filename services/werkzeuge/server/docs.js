@@ -33,7 +33,11 @@ export const kindOf = meta => (meta && KINDS[meta.kind] ? meta.kind : 'text')
 
 // Inhalt eines Raums als Zeichenkette (für Versionen und zum Lesen)
 export function serialize (room) {
-  if (room.kind === 'sheet') return JSON.stringify(room.cells.toJSON())
+  if (room.kind === 'sheet') {
+    const cells = room.cells.toJSON()
+    if (room.views.length) cells.__views = room.views.toArray()
+    return JSON.stringify(cells)
+  }
   if (room.kind === 'slides') return JSON.stringify(room.slides.toArray().map(m => m.toJSON()))
   return room.text.toString()
 }
@@ -42,6 +46,9 @@ export function restoreContent (room, data, origin) {
   room.doc.transact(() => {
     if (room.kind === 'sheet') {
       const cells = JSON.parse(data || '{}')
+      const views = Array.isArray(cells.__views) ? cells.__views : []
+      delete cells.__views
+      if (JSON.stringify(room.views.toArray()) !== JSON.stringify(views)) { room.views.delete(0, room.views.length); room.views.push(views) }
       for (const k of [...room.cells.keys()]) if (!(k in cells)) room.cells.delete(k)
       for (const [k, v] of Object.entries(cells)) if (room.cells.get(k) !== v) room.cells.set(k, v)
     } else if (room.kind === 'slides') {
@@ -105,6 +112,7 @@ export function getRoom (id) {
     text: doc.getText('md'), // Text: Markdown; App: HTML-Code
     cells: doc.getMap('cells'), // Tabelle: "A1" -> Rohwert
     slides: doc.getArray('slides'), // Folien: Y.Map je Folie
+    views: doc.getArray('views'), // Tabelle: Diagramme und Pivots (shared/analysis.js)
     data: doc.getMap('data'), // App: gemeinsamer Speicher
     comments: doc.getArray('comments'),
     conns: new Map(), agents: new Map(), editors: new Set(), lastVersion: 0, saveTimer: null
@@ -152,7 +160,7 @@ const versionsFile = id => path.join(DOCS, `${id}.versions.json`)
 export function versions (id) {
   try { return JSON.parse(fs.readFileSync(versionsFile(id), 'utf8')) } catch { return [] }
 }
-function addVersion (room, actorIds, note = '') {
+export function addVersion (room, actorIds, note = '') {
   const list = versions(room.id)
   const text = serialize(room)
   if (list.length && list[list.length - 1].text === text) { room.editors.clear(); return }

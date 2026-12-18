@@ -5,6 +5,7 @@ Enthält Code aus folgenden Projekten (jeweils Apache License 2.0, https://www.a
   Copyright Cloudflare, Inc.
   shared/vendor/cf-formula.js (aus packages/bundled-blueprints/blueprints/workspace-sheets/files/lib/formula.ts,
   von TypeScript nach JavaScript übersetzt)
+  shared/analysis.js: Achsenlogik (valueAxis) und Pivot-Rechnung angepasst aus workspace-sheets/files/lib/charts.ts und pivot.ts
   server/vendor/cf-pptx.js (aus packages/bundled-blueprints/libraries/pptx und libraries/zip, gebündelt)
 - nod (n8n), https://github.com/n8n-io/nod
   shared/app-guide.js: Regeln und Grundgerüst für Apps angelehnt an src/runtime/skills/artifacts/references/pages.md

@@ -2,13 +2,14 @@
 import fs from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { person, principalOf, personByEmail, humans, save } from './store.js'
+import { person, principalOf, personByEmail, humans, save, newId } from './store.js'
 import { PUBLIC_URL, createEmbedToken } from './auth.js'
 import * as docs from './docs.js'
 import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
+import { chartData, pivotTable, pivotText, cleanView, CHART_TYPES, AGGREGATES, MAX_VIEWS } from '../shared/analysis.js'
 import { APP_BASE, APP_GUIDE } from '../shared/app-guide.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
@@ -21,7 +22,7 @@ const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image']
 
 const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
-  sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Export/Import mit export_table/import_table.',
+  sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Diagramme und Pivot-Tabellen mit sheet_view; Export/Import mit export_table/import_table.',
   slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
   app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Vor dem Bauen app_guide lesen (Regeln + Grundgerüst hell/dunkel). Ändern mit write oder edit.'
 }
@@ -48,7 +49,13 @@ function findSection (md, heading) {
   const next = hs.slice(i + 1).find(n => n.level <= h.level)
   return { heading: h, bodyStart: Math.min(h.end + 1, md.length), end: next ? next.start : md.length }
 }
-export function sheetView (cells) {
+// Auswertungen (Diagramme, Pivots) mit ihrem aktuellen Ergebnis, für Agenten lesbar
+export function viewsView (cells, views, vals = computeAll(cells)) {
+  return views.map(v => v.kind === 'pivot'
+    ? { ...v, ergebnis: pivotText(pivotTable(vals, v)) }
+    : { ...v, daten: (d => d.error || d.series.map(s => `${s.name}: ${s.values.map((x, i) => `${d.labels[i]}=${x ?? '–'}`).join(', ')}`).join('\n'))(chartData(vals, v)) })
+}
+export function sheetView (cells, views = []) {
   const vals = computeAll(cells)
   let maxC = 0; let maxR = 0
   for (const k of Object.keys(cells)) { const r = parseRef(k); if (r) { maxC = Math.max(maxC, r[0]); maxR = Math.max(maxR, r[1]) } }
@@ -58,10 +65,12 @@ export function sheetView (cells) {
     for (let r = 0; r <= maxR; r++) rows.push([String(r + 1), ...Array.from({ length: maxC + 1 }, (_, c) => display(vals[colName(c) + (r + 1)] ?? ''))].join(' | '))
   }
   const formulas = Object.fromEntries(Object.entries(cells).filter(([, v]) => String(v).startsWith('=')))
-  return { tabelle: rows.join('\n'), formeln: formulas, zellen: cells }
+  const out = { tabelle: rows.join('\n'), formeln: formulas, zellen: cells }
+  if (views.length) out.auswertungen = viewsView(cells, views, vals)
+  return out
 }
 function content (room) {
-  if (room.kind === 'sheet') return sheetView(room.cells.toJSON())
+  if (room.kind === 'sheet') return sheetView(room.cells.toJSON(), room.views.toArray())
   if (room.kind === 'slides') return { folien: room.slides.toArray().map((m, i) => ({ nr: i + 1, ...m.toJSON() })) }
   if (room.kind === 'app') return { code: room.text.toString(), daten: room.data.toJSON() }
   const md = room.text.toString()
@@ -248,6 +257,42 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     }
     await docs.agentSetCells(id, actor, clean)
     return ok(sheetView(docs.getRoom(id).cells.toJSON()).tabelle)
+  })
+
+  tool('sheet_view', 'Tabelle: Diagramm oder Pivot-Auswertung anlegen, ändern oder entfernen. Beide rechnen live aus einem Bereich mit Kopfzeile und erscheinen neben der Tabelle. Diagramm: erste Spalte = Beschriftungen, weitere Spalten = Zahlenreihen. Pivot: gruppiert nach rows (und optional columns) und fasst values zusammen (ohne values: Anzahl). Felder sind die Überschriften der Kopfzeile. Gibt alle Auswertungen mit Ergebnis zurück.', {
+    id: z.string(),
+    view_id: z.string().optional().describe('ändern/entfernen: ID einer bestehenden Auswertung'),
+    remove: z.boolean().optional(),
+    kind: z.enum(['chart', 'pivot']).optional().describe('beim Anlegen nötig'),
+    range: z.string().optional().describe('z. B. A1:C13, mit Kopfzeile'),
+    title: z.string().optional(),
+    type: z.enum(Object.keys(CHART_TYPES)).optional().describe('Diagramm: bar (Balken), line (Linie), pie (Torte, nutzt die erste Reihe)'),
+    rows: z.string().optional().describe('Pivot: Überschrift der Spalte, nach der gruppiert wird'),
+    columns: z.string().optional().describe('Pivot: optionale zweite Gruppierung als Spalten'),
+    values: z.string().optional().describe('Pivot: Überschrift der Spalte mit den Zahlen'),
+    aggregate: z.enum(Object.keys(AGGREGATES)).optional().describe('Pivot: sum, count, average, min, max')
+  }, async ({ id, view_id, remove, ...rest }) => {
+    need(id, ['sheet'])
+    const room = docs.getRoom(id)
+    const list = room.views.toArray()
+    const i = view_id ? list.findIndex(v => v.id === view_id) : -1
+    if (view_id && i < 0) return fail(`Keine Auswertung ${view_id}. Vorhanden: ${list.map(v => v.id).join(', ') || 'keine'}`)
+    const origin = { actor: actor.id }
+    if (remove) {
+      if (i < 0) return fail('remove braucht view_id')
+      room.doc.transact(() => room.views.delete(i, 1), origin)
+    } else {
+      const given = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined))
+      const merged = i >= 0 ? { ...list[i], ...given } : { id: newId().slice(0, 8), ...given }
+      if (!merged.kind) return fail('kind fehlt (chart oder pivot)')
+      if (i < 0 && list.length >= MAX_VIEWS) return fail(`Höchstens ${MAX_VIEWS} Auswertungen je Tabelle`)
+      const r = cleanView(merged)
+      if (r.error) return fail(r.error)
+      if (r.view.kind === 'pivot') { const t = pivotTable(computeAll(room.cells.toJSON()), r.view); if (t.error && /^Feld|Zeilenfeld|Kopfzeile/.test(t.error)) return fail(t.error) }
+      room.doc.transact(() => { if (i >= 0) room.views.delete(i, 1); room.views.insert(i >= 0 ? i : room.views.length, [r.view]) }, origin)
+    }
+    docs.addVersion(room, [actor.id])
+    return ok(viewsView(room.cells.toJSON(), room.views.toArray()))
   })
 
   tool('export_table', 'Tabelle exportieren: gibt CSV (berechnete Werte) zurück und Download-Links für xlsx (mit Formeln) und csv, die Menschen öffnen können.', {
