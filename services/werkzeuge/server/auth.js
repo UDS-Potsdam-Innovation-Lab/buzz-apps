@@ -131,6 +131,23 @@ export function embedPerson (token, docId) {
   return person(t.agentId) || null
 }
 
+// ---------- Huddle-Zugang für Agenten: kurzlebiger Schlüssel für genau einen Huddle ----------
+// Gilt nur zum Verbinden (10 Min.); die Verbindung selbst bleibt danach offen. Der Agent erscheint
+// im Huddle unter seinem eigenen Namen (nicht als die Person, für die er arbeitet).
+export const HUDDLE_TOKEN_TTL = 10 * 60 * 1000
+export function createHuddleToken (actor, docId) {
+  const t = secret('hd_')
+  const expires = now() + HUDDLE_TOKEN_TTL
+  db().tokens[hash(t)] = { type: 'huddle', agentId: actor.id, docId, clientId: 'huddle', expires }
+  save()
+  return { token: t, expires }
+}
+export function huddlePerson (token, docId) {
+  const t = token && db().tokens[hash(token)]
+  if (!t || t.type !== 'huddle' || t.expires < now() || t.docId !== docId) return null
+  return person(t.agentId) || null
+}
+
 // ---------- Agenten ----------
 export function agentFor (principal, name) {
   const existing = Object.values(db().people).find(p => p.kind === 'agent' && p.principal === principal.id && p.name === name)

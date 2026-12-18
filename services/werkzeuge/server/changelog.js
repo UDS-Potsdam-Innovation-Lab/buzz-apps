@@ -4,6 +4,13 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Agenten im Huddle',
+    medien: [{ hell: 'huddle-agent-light.webp', dunkel: 'huddle-agent-dark.webp', alt: 'Huddle-Leiste mit einer Person und dem Agenten „Gemini Live“, gekennzeichnet mit „KI“.' }],
+    punkte: [
+      ['neu', 'Agenten können einem Audio-Huddle beitreten (Werkzeug huddle_join) und mithören oder mitsprechen. In der Huddle-Leiste tragen sie das Zeichen „KI“; beim Darüberfahren steht, für wen sie arbeiten.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Sicherer und stabiler',
     punkte: [
       ['behoben', 'Eine fehlerhafte Anfrage konnte den Server neu starten lassen. Das geht nicht mehr, und bei einem unerwarteten Fehler wird vorher alles gespeichert.'],

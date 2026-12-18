@@ -307,6 +307,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .huddle-bar .hp.muted { opacity: .6; }
 .huddle-bar .hp i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 11px; background: var(--bg); color: var(--danger); border-radius: 50%; line-height: 1; padding: 1px; }
 .huddle-bar .hn { font-size: 13px; margin-right: 6px; }
+.huddle-bar .hagent { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 600; line-height: 16px; vertical-align: 1px; color: var(--accent-text); border: 1px solid currentColor; }
 @media (prefers-reduced-motion: reduce) { .huddle-bar .hp { transition: none; } }
 
 .chg-media { margin: 16px 0 0; }

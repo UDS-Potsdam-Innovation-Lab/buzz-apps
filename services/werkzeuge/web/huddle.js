@@ -1,7 +1,7 @@
 // Audio-Huddle im Dokument: WebRTC zwischen den Browsern (Mesh), Signalisierung über /huddle/<doc>.
 import { esc } from './core.js'
 
-const ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }]
+let ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }] // der Server schickt die aktuellen im welcome
 const MAX = 6
 
 export function mountHuddle (ctx) {
@@ -28,11 +28,11 @@ export function mountHuddle (ctx) {
     btn.innerHTML = joined ? '● Huddle' : inCall.length ? `Huddle beitreten <span class="hcount">${inCall.length}</span>` : 'Huddle'
     btn.classList.toggle('live', joined)
     btn.classList.toggle('primary', !joined && inCall.length > 0)
-    btn.title = joined ? 'Du bist im Huddle' : inCall.length ? `${inCall.map(p => p.name).join(', ')} sprechen gerade` : 'Audio-Huddle in diesem Dokument starten'
+    btn.title = joined ? 'Du bist im Huddle' : inCall.length ? `${inCall.map(p => p.name + (p.agent ? ' (KI)' : '')).join(', ')} sprechen gerade` : 'Audio-Huddle in diesem Dokument starten'
     bar.hidden = !joined
     if (!joined) return
     bar.innerHTML = `<span class="hlabel">Huddle</span>
-      <span class="hpeople">${inCall.map(p => `<span class="hp${speaking.has(p.id) ? ' talk' : ''}${p.muted ? ' muted' : ''}" style="--c:${esc(p.color || '#64748b')}" title="${esc(p.name)}${p.muted ? ' (stumm)' : ''}">${esc(initials(p.name))}${p.muted ? '<i>⊘</i>' : ''}</span><span class="hn">${esc(p.id === myId ? 'Du' : p.name)}</span>`).join('')}</span>
+      <span class="hpeople">${inCall.map(p => `<span class="hp${speaking.has(p.id) ? ' talk' : ''}${p.muted ? ' muted' : ''}" style="--c:${esc(p.color || '#64748b')}" title="${esc(p.name)}${p.agent ? ' – KI-Agent' + (p.fuer ? ' für ' + p.fuer : '') + ', hört mit' : ''}${p.muted ? ' (stumm)' : ''}">${esc(initials(p.name))}${p.muted ? '<i>⊘</i>' : ''}</span><span class="hn">${esc(p.id === myId ? 'Du' : p.name)}${p.agent ? ' <span class="hagent">KI</span>' : ''}</span>`).join('')}</span>
       <span class="spacer"></span>
       ${inCall.length >= MAX ? '<span class="muted small">voll</span>' : ''}
       <button class="btn small" id="hmute">${muted ? 'Mikro an' : 'Stumm'}</button>
@@ -107,7 +107,7 @@ export function mountHuddle (ctx) {
   }
 
   function onMsg (m) {
-    if (m.type === 'welcome') { myId = m.id; peers = m.peers; render() }
+    if (m.type === 'welcome') { myId = m.id; peers = m.peers; if (Array.isArray(m.ice) && m.ice.length) ICE = m.ice; render() }
     else if (m.type === 'roster') { peers = m.peers; render() }
     else if (m.type === 'leave') { hang(m.from); render() }
     else if (m.type === 'signal') { onSignal(m.from, m.data) }

@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { person, principalOf, personByEmail, humans, save, newId } from './store.js'
-import { PUBLIC_URL, createEmbedToken } from './auth.js'
+import { PUBLIC_URL, createEmbedToken, createHuddleToken } from './auth.js'
+import { iceServers, huddleRoster, MAX_JOINED } from './huddle.js'
 import * as docs from './docs.js'
 import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
@@ -423,6 +424,24 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     if (id) need(id)
     const rows = audit.recent({ doc: id, forPerson: id ? undefined : principal?.id, limit: limit || 30 })
     return ok(rows.map(e => ({ wann: new Date(e.at).toISOString(), wer: e.actorName, fuer: e.forName, werkzeug: e.tool, dokument: e.doc, ueber: e.via, ok: e.ok, ...(e.note ? { fehler: e.note } : {}) })))
+  })
+
+  tool('huddle_join', `Audio-Huddle eines Dokuments beitreten (nur für Agenten mit eigenem WebRTC-Client, z. B. Node mit werift). Gibt die WebSocket-Adresse, einen Schlüssel (10 Minuten gültig zum Verbinden; als ?t= anhängen oder als Authorization: Bearer senden), die ICE-Server und wer gerade im Huddle ist. Du erscheinst dort unter deinem Namen mit dem Hinweis „KI“ und für wen du arbeitest. Ablauf: verbinden, Server schickt {type:"welcome",id,peers,ice}; dann {type:"join"} senden und jeden Teilnehmer mit joined:true anrufen (Offer). Signale gehen als {type:"signal",to,data:{description}|{candidate}} hin und kommen als {type:"signal",from,data} zurück; Perfect Negotiation, höflich ist, wer die größere id hat. Weitere Nachrichten: roster (peers), leave (from), speaking ({type:"speaking",on}), mute ({type:"mute",muted}), full (Huddle voll, höchstens ${MAX_JOINED}). Ton: Opus, ein Audio-Track je Verbindung. Kündige dich an, bevor du sprichst, und verlasse den Huddle, wenn niemand mehr da ist.`, {
+    id: z.string().describe('Dokument-ID')
+  }, async ({ id }) => {
+    const meta = need(id)
+    if (actor.kind !== 'agent') throw new Error('huddle_join ist für Agenten. Menschen treten über den Huddle-Knopf im Dokument bei.')
+    const { token, expires } = createHuddleToken(actor, meta.id)
+    const peers = huddleRoster(meta.id)
+    return ok({
+      ws_url: `${PUBLIC_URL.replace(/^http/, 'ws')}/huddle/${meta.id}`,
+      token,
+      token_gueltig_bis: new Date(expires).toISOString(),
+      ice_servers: iceServers(),
+      max: MAX_JOINED,
+      im_huddle: peers.filter(p => p.joined).map(p => ({ id: p.id, name: p.name, agent: !!p.agent, stumm: p.muted })),
+      link: link(meta.id)
+    })
   })
 
   tool('rename', 'Benennt ein Werkzeug um (Titel in Übersicht und Kopfzeile).', { id: z.string(), title: z.string().min(1).max(200) }, async ({ id, title }) => {

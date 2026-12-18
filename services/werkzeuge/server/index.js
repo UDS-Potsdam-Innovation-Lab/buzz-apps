@@ -441,10 +441,13 @@ function upgrade (req, socket, head) {
   const m = /^\/(ws|huddle)\/([a-f0-9]+)(?:\?.*)?$/.exec(req.url || '')
   const cookies = parseCookies(req.headers.cookie)
   const meta = m && docs.getMeta(m[2])
-  const token = m ? new URL(req.url, URL_).searchParams.get('t') : null
+  const bearer = m ? /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1] : null
+  const token = m ? (new URL(req.url, URL_).searchParams.get('t') || bearer) : null
   const origin = req.headers.origin
-  // Mit Einbett-Schlüssel (MCP App) von jedem Ursprung, mit Cookie nur vom eigenen
-  const who = token ? (meta && auth.embedPerson(token, meta.id)) : (origin && origin !== new URL(URL_).origin ? null : auth.sessionPerson(cookies.wk_session))
+  // Mit Einbett-Schlüssel (MCP App) von jedem Ursprung, mit Cookie nur vom eigenen.
+  // Huddle-Schlüssel (MCP-Werkzeug huddle_join) gelten nur für /huddle, als ?t= oder Authorization: Bearer.
+  const byToken = t => meta && (auth.embedPerson(t, meta.id) || (m[1] === 'huddle' && auth.huddlePerson(t, meta.id)))
+  const who = token ? byToken(token) : (origin && origin !== new URL(URL_).origin ? null : auth.sessionPerson(cookies.wk_session))
   if (!who || !meta || !docs.canAccess(who, meta)) return reject(socket)
   if (m[1] === 'huddle') return hwss.handleUpgrade(req, socket, head, ws => handleHuddle(ws, meta.id, who))
   wss.handleUpgrade(req, socket, head, ws => docs.handleConnection(ws, meta.id, who))
