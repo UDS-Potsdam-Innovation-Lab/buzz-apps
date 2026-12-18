@@ -262,3 +262,12 @@ a.chip { text-decoration: none; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .side p { margin: 0; }
 .wide-form { width: 100%; } .wide-form input[name=t] { flex: 1; }
+
+/* Änderungsprotokoll */
+.changes { margin: 0 auto 16px; max-width: 760px; }
+.changes h2 { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-top: 0; }
+.changes ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.changes li { display: flex; gap: 10px; align-items: baseline; line-height: 1.5; }
+.changes .badge { flex: none; min-width: 72px; justify-content: center; text-align: center; }
+.chg-neu { background: var(--main-10); border-color: var(--main); }
+.chg-behoben { opacity: .8; }

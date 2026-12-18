@@ -26,3 +26,7 @@ MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdo
 npm install
 SETUP_TOKEN=test npm run dev   # http://localhost:3000/setup?token=test
 ```
+
+## Änderungsprotokoll
+
+Sichtbare Änderungen in `server/changelog.js` eintragen; sie erscheinen unter `/neu`.

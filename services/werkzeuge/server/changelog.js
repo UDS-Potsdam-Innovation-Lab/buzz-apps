@@ -1,0 +1,42 @@
+// Änderungsprotokoll für /neu. Neueste Einträge oben. Bei jeder sichtbaren Änderung ergänzen.
+// art: neu | besser | behoben
+export const CHANGELOG = [
+  {
+    datum: '2026-12-18', titel: 'Tabellen wie in Excel',
+    punkte: [
+      ['neu', 'Rund 140 Excel-Funktionen (SVERWEIS, SUMMEWENNS, WENNFEHLER, INDEX/VERGLEICH, Datum, Text …), deutsch mit „;“ oder englisch mit „,“. Rechenkern aus Cloudflare OS.'],
+      ['neu', 'Importieren auf der Startseite: xlsx, xls, ods und csv werden zur Tabelle, Formeln bleiben erhalten.'],
+      ['neu', 'In jeder Tabelle „↓ xlsx“ (mit Formeln) und „↓ csv“.'],
+      ['neu', 'Für Agenten: Werkzeuge import_table und export_table.'],
+      ['behoben', 'CSV-Dateien mit „;“ zerreißen deutsche Formeln nicht mehr.'],
+      ['neu', 'Diese Seite: was sich geändert hat.']
+    ]
+  },
+  {
+    datum: '2026-12-18', titel: 'Eigene Adresse und App-Rechte',
+    punkte: [
+      ['neu', 'Neue Adresse collabhub.pansophia.de.'],
+      ['neu', 'App-Rechte: Besitzer:innen legen fest, was eine App darf (Werkzeuge, KI, Speicher); wer die App nutzt, erlaubt Werkzeuge einzeln.'],
+      ['besser', 'Anmeldeseite: Login-Link einfügen, danach geht es direkt weiter (z. B. zur Freigabe für Claude).'],
+      ['besser', 'App-Schnittstelle heißt jetzt collabhub (werkzeuge geht weiter).'],
+      ['neu', 'Protokoll zeigt, ob ein Mensch, ein Agent oder beide etwas geändert haben.'],
+      ['besser', 'Markenneutral; neues Werkzeug rename.']
+    ]
+  },
+  {
+    datum: '2026-12-18', titel: 'KI-CollabHub',
+    punkte: [
+      ['neu', 'Neuer Name und neue Gestaltung mit Dunkelmodus und Papierfalt-Bildern.'],
+      ['neu', 'Hilfeseite zum Einbinden in Claude, Claude Code, Nod, Buzz-Agenten und die Kommandozeile; Kommandozeilen-Werkzeug collabhub.'],
+      ['neu', 'Suche über alles, „Als Vorlage kopieren“, Protokoll der Agenten-Änderungen.']
+    ]
+  },
+  {
+    datum: '2026-12-18', titel: 'Erster Prototyp',
+    punkte: [
+      ['neu', 'Texte, Tabellen, Folien und Apps, live gemeinsam für Menschen und Agenten.'],
+      ['neu', 'MCP-Server mit Anmeldung (OAuth oder Schlüssel), MCP App für die Anzeige im Chat.'],
+      ['neu', 'Kommentare, Versionen und Wiederherstellen.']
+    ]
+  }
+]

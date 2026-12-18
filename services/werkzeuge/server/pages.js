@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { PUBLIC_URL } from './auth.js'
+import { CHANGELOG } from './changelog.js'
 import { heroArt, kindArt, emptyArt, plugArt, whoArt } from '../shared/art.js'
 
 // Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
@@ -22,6 +23,7 @@ const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype
 const top = (me, extra = '') => `<header class="top">
   <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow">Prototyp</span></a>
   <div class="spacer"></div>${extra}
+  <a class="btn ghost small" href="/neu">Neu</a>
   <a class="btn ghost small" href="/hilfe"><span class="hide-narrow">Einbinden &amp; </span>Hilfe</a>
   ${me ? `<span class="me">${avatar(me)} <span class="hide-narrow">${esc(me.name)}</span></span>
   <form method="post" action="/logout"><button class="btn ghost small">Abmelden</button></form>` : ''}
@@ -234,3 +236,14 @@ collabhub tools                 # alle Werkzeuge mit Beschreibung</code></pre>
   </ul></div></section>
 </main>`)
 }
+
+// ---------- Änderungsprotokoll ----------
+const ART = { neu: 'Neu', besser: 'Besser', behoben: 'Behoben' }
+export const changelog = ({ me }) => layout('Was ist neu', `${top(me)}
+<main class="help">
+  <div class="hero"><span class="badge">Änderungen</span><h1>Was ist neu</h1><p class="muted">Was sich am KI-CollabHub geändert hat, neueste zuerst.</p></div>
+  ${CHANGELOG.map(e => `<section class="card changes">
+    <h2>${esc(e.titel)} <span class="muted small">${esc(new Date(e.datum + 'T12:00:00Z').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))}</span></h2>
+    <ul>${e.punkte.map(([a, t]) => `<li><span class="badge chg-${esc(a)}">${ART[a] || esc(a)}</span> ${esc(t)}</li>`).join('')}</ul>
+  </section>`).join('')}
+</main>`)
