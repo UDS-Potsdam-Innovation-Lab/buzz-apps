@@ -85,6 +85,15 @@ app.post('/setup', form, sameOrigin, (req, res) => {
   res.redirect('/')
 })
 
+// Notzugang: neuer Login-Link für die Admin-Person, nur mit SETUP_TOKEN (wenn ein Link verbraucht oder abgelaufen ist)
+app.post('/admin/login-link', (req, res) => {
+  const tok = req.get('authorization')?.replace(/^Bearer /, '')
+  if (!process.env.SETUP_TOKEN || !tok || tok !== process.env.SETUP_TOKEN) return res.status(403).json({ error: 'Nicht erlaubt' })
+  const p = humans().find(h => h.admin)
+  if (!p) return res.status(404).json({ error: 'Keine Admin-Person' })
+  res.json({ link: auth.createLoginLink(p.id), name: p.name })
+})
+
 // ---------- OAuth-Zustimmung ----------
 app.get('/oauth/consent', needLogin, (req, res) => {
   const info = auth.pendingInfo(String(req.query.req))
