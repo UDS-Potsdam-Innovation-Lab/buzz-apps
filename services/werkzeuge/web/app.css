@@ -261,3 +261,4 @@ a.chip { text-decoration: none; }
 .rights .stack { gap: 4px; }
 input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .side p { margin: 0; }
+.wide-form { width: 100%; } .wide-form input[name=t] { flex: 1; }

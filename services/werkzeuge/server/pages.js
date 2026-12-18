@@ -34,14 +34,16 @@ export const login = ({ next, ms, error, needsSetup }) => layout('Anmelden', `${
 <div class="card center">
   ${error ? `<p class="error">${esc(error)}</p>` : ''}
   ${ms ? `<p><a class="btn primary big" href="/login/microsoft?next=${encodeURIComponent(next)}">Mit Microsoft 365 anmelden</a></p>` : ''}
-  <p class="muted small">${ms ? 'Oder' : 'Zum Anmelden'} über einen persönlichen Login-Link, den du von einer Admin-Person bekommst.</p>
+  <p class="muted small">${ms ? 'Oder' : 'Zum Anmelden'} mit deinem persönlichen Login-Link (bekommst du von einer Admin-Person). Einfach hier einfügen:</p>
+  <form class="inline wide-form" method="post" action="/login/link"><input name="t" placeholder="Login-Link einfügen" required aria-label="Login-Link"><input type="hidden" name="next" value="${esc(next)}"><button class="btn primary">Anmelden</button></form>
+  ${next && next.startsWith('/oauth/consent') ? '<p class="muted small">Danach geht es direkt weiter zur Freigabe für dein Programm.</p>' : ''}
   ${needsSetup ? '<p class="muted small">Noch niemand eingerichtet: Einrichtung über /setup mit dem Einrichtungsschlüssel.</p>' : ''}
 </div></main>`)
 
-export const confirmLink = ({ token }) => layout('Anmelden', `${top(null)}
+export const confirmLink = ({ token, next = '/' }) => layout('Anmelden', `${top(null)}
 <main class="narrow"><div class="hero"><span class="badge">Login-Link</span><h1>Willkommen</h1><p class="muted">Ein Klick, und du bist angemeldet. Der Link gilt nur einmal.</p></div>
 <form class="plain" method="post" action="/login/link">
-  <input type="hidden" name="t" value="${esc(token)}">
+  <input type="hidden" name="t" value="${esc(token)}"><input type="hidden" name="next" value="${esc(next)}">
   <button class="btn primary big">Jetzt anmelden</button>
 </form></main>`)
 

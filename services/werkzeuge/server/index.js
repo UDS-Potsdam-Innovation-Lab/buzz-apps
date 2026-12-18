@@ -59,13 +59,16 @@ app.get('/login', (req, res) => {
 app.get('/login/link', (req, res) => {
   const t = String(req.query.t || '')
   if (!auth.peekLoginLink(t)) return res.status(400).send(pages.message('Link ungültig', 'Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Bitte um einen neuen.'))
-  res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').send(pages.confirmLink({ token: t }))
+  res.set('Cache-Control', 'no-store').set('X-Robots-Tag', 'noindex').send(pages.confirmLink({ token: t, next: safeNext(req.query.next) }))
 })
 app.post('/login/link', form, sameOrigin, (req, res) => {
-  const p = auth.redeemLoginLink(String(req.body.t || ''))
+  // Feld akzeptiert den ganzen Link oder nur den Schlüssel
+  let t = String(req.body.t || '').trim()
+  const m = /[?&]t=([\w-]+)/.exec(t); if (m) t = m[1]
+  const p = auth.redeemLoginLink(t)
   if (!p) return res.status(400).send(pages.message('Link ungültig', 'Dieser Login-Link ist abgelaufen oder wurde schon benutzt. Bitte um einen neuen.'))
   auth.startSession(res, p.id)
-  res.redirect(303, '/')
+  res.redirect(303, safeNext(req.body.next))
 })
 app.get('/login/microsoft', (req, res) => {
   if (!auth.msEnabled()) return res.redirect('/login')
