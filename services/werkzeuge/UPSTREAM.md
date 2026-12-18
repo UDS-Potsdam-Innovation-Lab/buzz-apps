@@ -21,13 +21,24 @@ Repo: https://github.com/cloudflare/cloudflare-os · zuletzt verglichen: `19ad17
 
 Übernommener Code muss den Apache-2.0-Hinweis behalten (Datei-Kopf + Eintrag in `NOTICE`).
 
+## nod (n8n Labs, Apache-2.0)
+
+Repo: https://github.com/n8n-io/nod · zuletzt verglichen: `914cebaa07` (2026-12-18)
+
+| Bereich bei nod | Pfad | Bei uns | Art |
+|---|---|---|---|
+| PPTX im Browser lesen und zeichnen | `src/web/components/attachment-slides.tsx` | – (Folien-Import) | Kandidat |
+| xlsx/csv-Import, Format- und Datumserkennung, Warnung bei nicht unterstützten Teilen | `src/web/lib/sheet-edit.ts`, `src/web/lib/convert.tsx` | – (Tabellen-Import) | Kandidat |
+| Regeln und Vorlage für HTML-Seiten von Agenten | `src/runtime/skills/artifacts/references/pages.md` | MCP-Anweisungen für Art „app“ | Kandidat |
+| Artefakte mit Versionen, gleicher Pfad = neue Version | `src/server/artifacts.ts` | Versionen je Dokument | nachgebaut |
+
 ## MCP Apps (Spezifikation 2026-01-26)
 
 https://modelcontextprotocol.io/extensions/apps/overview · Ressource `ui://werkzeuge/view.html`, `web/view.js`. Prüfen: neue Host-Nachrichten, Anzeige-Modi, CSP-Felder.
 
 ## Gestaltung
 
-- nod.n8n.io (n8n Labs): Farben, Pills, Mono-Großbuchstaben, nur nachempfunden, kein Code.
+- nod.n8n.io (n8n Labs): Farben, Pills, Mono-Großbuchstaben, nur nachempfunden (Code-Kandidaten siehe Abschnitt nod).
 - Schriften Geist und Geist Mono (SIL OFL 1.1, Paket `geist` 1.10.0), `web/fonts/`.
 
 ## Bibliotheken
