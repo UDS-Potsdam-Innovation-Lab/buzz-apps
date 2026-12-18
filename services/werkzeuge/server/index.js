@@ -329,6 +329,25 @@ app.post('/d/:id/restore', cors, textJson, (req, res) => {
   res.json({ ok: true })
 })
 
+// Bilder für Folien hochladen (Browser oder MCP App). Typ wird am Inhalt erkannt, nicht am Kopf.
+const imageExt = b => {
+  if (!Buffer.isBuffer(b) || b.length < 12) return null
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png'
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg'
+  if (b.toString('ascii', 0, 4) === 'GIF8') return 'gif'
+  if (b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'webp'
+  return null
+}
+app.post('/d/:id/media', cors, express.raw({ type: () => true, limit: '8mb' }), (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  const ext = imageExt(req.body)
+  if (!ext) return res.status(400).json({ error: 'Bitte ein Bild als PNG, JPEG, GIF oder WebP wählen.' })
+  const url = saveMedia(req.body, ext)
+  if (!url) return res.status(400).json({ error: 'Das Bild ist zu groß (höchstens 8 MB).' })
+  audit.log(a.who, { tool: 'bild_hochladen', doc: a.meta.id, via: req.query.t ? 'embed' : 'web', who: req.query.t ? 'both' : 'human' })
+  res.json({ url })
+})
+
 // Einbettung (MCP App): wer bin ich, was ist das
 app.get('/api/embed/:id', cors, (req, res) => {
   const a = docAccess(req, res, req.params.id); if (!a) return

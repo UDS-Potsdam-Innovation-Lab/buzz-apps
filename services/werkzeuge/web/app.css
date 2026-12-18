@@ -213,6 +213,21 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; } form.inline
 .present { position: fixed; inset: 0; background: #000; z-index: 100; display: grid; place-items: center; cursor: pointer; }
 .present .slide { width: min(100vw, calc(100vh * 16 / 9)); }
 .present .pnr { position: fixed; right: 16px; bottom: 12px; color: #aaa; font-size: 13px; }
+.dropdown { position: relative; } .dropdown > summary { list-style: none; cursor: pointer; } .dropdown > summary::-webkit-details-marker { display: none; }
+.dropdown-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; min-width: 190px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.dropdown-menu .btn { justify-content: flex-start; text-align: left; }
+.inspector .upload { align-self: flex-start; cursor: pointer; }
+/* Referentenansicht (zweites Fenster) */
+body.presenter { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 34%; grid-template-rows: 1fr auto; gap: 14px; padding: 14px; box-sizing: border-box; background: #111; color: #eee; font-family: var(--sans); }
+.presenter .pv-main { display: flex; flex-direction: column; gap: 6px; min-height: 0; justify-content: center; }
+.presenter .pv-side { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.presenter .pv-label { font: 500 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: #999; }
+.presenter .pv-next { opacity: .85; }
+.presenter .pv-notes { flex: 1; overflow: auto; font-size: 20px; line-height: 1.45; background: #1b1b1b; border-radius: 8px; padding: 12px 14px; }
+.presenter .pv-notes .muted, .presenter .pv-next .muted { color: #777; }
+.presenter .pv-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.presenter .pv-pos { font: 500 14px var(--mono); color: #bbb; } .presenter .pv-time { font-size: 22px; } .presenter .pv-clock { font: 500 16px var(--mono); color: #999; }
+.presenter .spacer { flex: 1; }
 
 /* App */
 .run-pane { position: relative; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: #fff; }

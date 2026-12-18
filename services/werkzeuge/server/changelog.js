@@ -4,6 +4,16 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Folien: Referentenansicht, PDF, Bilder hochladen',
+    medien: [{ hell: 'referent-light.webp', dunkel: 'referent-dark.webp', alt: 'Referentenansicht: links die aktuelle Folie, rechts die nächste Folie und die Sprechernotizen, unten Weiter, Zeit und Uhr.' }],
+    punkte: [
+      ['neu', 'Referentenansicht (Pfeil neben „Präsentieren“): ein zweites Fenster, das die aktuelle und die nächste Folie, die Sprechernotizen, die Zeit seit Beginn und die Uhrzeit zeigt. Weiterschalten geht in beiden Fenstern.'],
+      ['neu', 'Folien als PDF: Im Menü „↓“ öffnet „PDF (Drucken)“ alle Folien im Druckdialog, dort „Als PDF sichern“ wählen.'],
+      ['neu', 'Bilder für Folien direkt hochladen (PNG, JPEG, GIF, WebP bis 8 MB), statt eine Adresse einzutragen. Sie kommen auch in den PowerPoint-Export mit.'],
+      ['neu', 'Rückgängig und Wiederholen (↶ ↷ unter den Feldern oder Strg/⌘+Z) für die eigenen Änderungen an Folien; Änderungen anderer bleiben unberührt.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Filter: Meine und mit mir geteilt',
     medien: [{ hell: 'filter-light.webp', dunkel: 'filter-dark.webp', alt: 'Übersicht mit den Filtern Alle, Meine und Mit mir geteilt neben der Auswahl nach Art.' }],
     punkte: [
