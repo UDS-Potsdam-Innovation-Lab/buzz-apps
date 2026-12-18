@@ -10,11 +10,11 @@ const avatar = (p, extra = '') => `<span class="av${p.kind === 'agent' ? ' agent
 const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · UDS Werkzeuge</title><link rel="stylesheet" href="/static/app.css">
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M9 11h14M9 16h14M9 21h9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>')}">
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7ddcbc"/><path d="M9 11h14M9 16h14M9 21h9" stroke="#191919" stroke-width="2.5" stroke-linecap="round"/></svg>')}">
 </head><body class="${bodyClass}">${body}${script}</body></html>`
 
 const top = (me, extra = '') => `<header class="top">
-  <a class="brand" href="/"><span class="logo">W</span> UDS Werkzeuge</a>
+  <a class="brand" href="/"><span class="logo">W</span> UDS Werkzeuge <span class="badge hide-narrow">Prototyp</span></a>
   <div class="spacer"></div>${extra}
   ${me ? `<span class="me">${avatar(me)} <span class="hide-narrow">${esc(me.name)}</span></span>
   <form method="post" action="/logout"><button class="btn ghost small">Abmelden</button></form>` : ''}
@@ -23,21 +23,19 @@ const top = (me, extra = '') => `<header class="top">
 export const message = (title, text) => layout(title, `${top(null)}<main class="narrow"><div class="card"><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a class="btn" href="/">Zur Übersicht</a></p></div></main>`)
 
 export const login = ({ next, ms, error, needsSetup }) => layout('Anmelden', `${top(null)}
-<main class="narrow"><div class="card center">
-  <h1>Anmelden</h1>
-  <p class="muted">Gemeinsame Werkzeuge für Menschen und Agenten.</p>
+<main class="narrow"><div class="hero"><span class="badge">Menschen + Agenten</span><h1>Gemeinsam arbeiten</h1><p class="muted">Texte, Tabellen, Folien und Apps, an denen Menschen und Agenten zusammen schreiben.</p></div>
+<div class="card center">
   ${error ? `<p class="error">${esc(error)}</p>` : ''}
-  ${ms ? `<p><a class="btn primary wide" href="/login/microsoft?next=${encodeURIComponent(next)}">Mit Microsoft 365 anmelden</a></p>` : ''}
+  ${ms ? `<p><a class="btn primary big" href="/login/microsoft?next=${encodeURIComponent(next)}">Mit Microsoft 365 anmelden</a></p>` : ''}
   <p class="muted small">${ms ? 'Oder' : 'Zum Anmelden'} über einen persönlichen Login-Link, den du von einer Admin-Person bekommst.</p>
   ${needsSetup ? '<p class="muted small">Noch niemand eingerichtet: Einrichtung über /setup mit dem Einrichtungsschlüssel.</p>' : ''}
 </div></main>`)
 
 export const confirmLink = ({ token }) => layout('Anmelden', `${top(null)}
-<main class="narrow"><form class="card center" method="post" action="/login/link">
-  <h1>Anmelden</h1>
-  <p class="muted">Mit deinem persönlichen Login-Link. Er gilt nur einmal.</p>
+<main class="narrow"><div class="hero"><span class="badge">Login-Link</span><h1>Willkommen</h1><p class="muted">Ein Klick, und du bist angemeldet. Der Link gilt nur einmal.</p></div>
+<form class="plain" method="post" action="/login/link">
   <input type="hidden" name="t" value="${esc(token)}">
-  <button class="btn primary wide">Jetzt anmelden</button>
+  <button class="btn primary big">Jetzt anmelden</button>
 </form></main>`)
 
 export const setup = ({ token }) => layout('Einrichtung', `${top(null)}
@@ -71,6 +69,7 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
   const mcpUrl = `${PUBLIC_URL}/mcp`
   return layout('Übersicht', `${top(me)}
 <main>
+  <div class="hero"><span class="badge">Menschen + Agenten</span><h1>Hallo ${esc(String(me.name || '').split(/\s+/)[0])}</h1><p class="muted">Woran arbeiten wir heute?</p></div>
   <section>
     <div class="section-head"><h2>Werkzeuge</h2>
       <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form>

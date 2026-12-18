@@ -69,7 +69,7 @@ let viewHtml = null
 function view () {
   if (viewHtml && process.env.NODE_ENV === 'production') return viewHtml
   const dist = new URL('../dist/', import.meta.url)
-  const css = fs.readFileSync(new URL('app.css', dist), 'utf8')
+  const css = fs.readFileSync(new URL('app.css', dist), 'utf8').replace(/url\(fonts\//g, `url(${PUBLIC_URL}/static/fonts/`)
   const js = fs.readFileSync(new URL('view.js', dist), 'utf8')
   viewHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head>` +
     `<body class="embed"><div id="root"><p class="muted" style="padding:16px">Werkzeug wird geladen…</p></div><script type="module">${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`
