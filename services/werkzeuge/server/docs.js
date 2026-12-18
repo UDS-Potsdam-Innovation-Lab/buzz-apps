@@ -354,3 +354,14 @@ export function presence (docId) {
   if (!room) return []
   return [...room.awareness.getStates().values()].map(s => s.user).filter(Boolean)
 }
+
+// Inhalt zum Anschauen (Vorschaubilder), ohne einen Raum dauerhaft zu laden
+export function peek (id) {
+  const live = rooms.get(id)
+  if (live) return { text: live.text.toString(), cells: live.cells.toJSON(), slides: live.slides.toArray().map(m => m.toJSON()), theme: live.theme.toJSON() }
+  const doc = new Y.Doc({ gc: true })
+  try { Y.applyUpdate(doc, fs.readFileSync(path.join(DOCS, `${id}.bin`))) } catch {}
+  const out = { text: doc.getText('md').toString(), cells: doc.getMap('cells').toJSON(), slides: doc.getArray('slides').toArray().map(m => m.toJSON()), theme: doc.getMap('theme').toJSON() }
+  doc.destroy()
+  return out
+}

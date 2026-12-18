@@ -4,6 +4,13 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Kacheln mit Vorschau',
+    medien: [{ hell: 'kacheln-light.webp', dunkel: 'kacheln-dark.webp', alt: 'Vier Kacheln auf der Übersicht mit Vorschaubildern: eine App, die erste Folie eines Foliensatzes, ein Tabellenausschnitt und der Anfang eines Textes.' }],
+    punkte: [
+      ['neu', 'Jede Kachel auf der Übersicht zeigt jetzt eine Vorschau: bei Folien die erste Folie im Design des Satzes, bei Tabellen die ersten Zellen, bei Texten Überschriften und Anfang, bei Apps ein kleines Fenster mit dem Titel. Die Vorschau erneuert sich, sobald sich etwas ändert.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Beta mit Versionsnummer',
     punkte: [
       ['besser', 'Im Kopf steht jetzt „Beta“ statt „Prototyp“, dazu die Version (die ersten Zeichen des Commits). Bei einer Fehlermeldung hilft es, sie mit anzugeben.']

@@ -404,3 +404,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .fmt-sep { flex: none; width: 1px; height: 18px; background: var(--border-strong); margin: 0 3px; }
 @media (max-width: 760px) { .fmtbar { margin-top: 6px; gap: 0; } }
 .md li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.2em; }
+
+/* Vorschaubild auf den Kacheln */
+.tile-thumb { margin: -16px -16px 4px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--radius) var(--radius) 0 0; border-bottom: 1px solid var(--border); background: var(--bg); }
+.tile-thumb img { width: 100%; height: 100%; display: block; object-fit: cover; transition: transform .25s; }
+.tile:hover .tile-thumb img { transform: scale(1.03); }
+.tile:has(.tile-thumb) .tile-art { width: 28px; height: 28px; }

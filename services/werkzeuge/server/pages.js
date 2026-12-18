@@ -78,7 +78,8 @@ export const consent = ({ me, reqId, client }) => layout('Zugriff erlauben', `${
 const PAGE = 24
 const HOME_KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
 const tile = (d, me) => { const k = HOME_KIND[d.kind] || HOME_KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}" data-own="${d.owner === me.id ? 'mine' : 'shared'}">
-      <div class="tile-top"><span class="tile-art" title="${k[1]}">${kindArt(d.kind || 'text', 40)}</span><span class="badge">${k[1]}</span></div>
+      <div class="tile-thumb"><img src="/d/${esc(d.id)}/thumb.svg?u=${esc(d.updated || 0)}" alt="" loading="lazy" decoding="async"></div>
+      <div class="tile-top"><span class="tile-art" title="${k[1]}">${kindArt(d.kind || 'text', 28)}</span><span class="badge">${k[1]}</span></div>
       <div class="tile-title">${esc(d.title)}</div>
       <div class="muted small">${esc(d.ownerName)} · ${when(d.updated)}${d.team ? ' · für alle' : ''}</div>
       <div class="avs">${(d.here || []).map(u => avatar(u)).join('')}</div></a>` }
