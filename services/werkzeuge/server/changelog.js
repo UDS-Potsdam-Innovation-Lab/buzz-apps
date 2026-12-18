@@ -4,6 +4,14 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Folien direkt auf der Folie bearbeiten',
+    medien: [{ hell: 'direkt-light.webp', dunkel: 'direkt-dark.webp', alt: 'Text wird direkt auf der Folie bearbeitet, das Feld rechts zieht live mit.' }],
+    punkte: [
+      ['neu', 'Titel und Text lassen sich direkt auf der Folie bearbeiten: hineinklicken und tippen. Text bleibt Markdown (z. B. „- “ für Stichpunkte, **fett**); beim Verlassen erscheint er formatiert. Enter oder Esc beendet das Bearbeiten des Titels.'],
+      ['besser', 'Das gilt auch für importierte PowerPoint-Folien. Die Felder rechts bleiben und ziehen live mit.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Folien: Designs wie eine Masterfolie',
     medien: [{ hell: 'design-light.webp', dunkel: 'design-dark.webp', alt: 'Foliensatz mit der Vorlage „Klassisch“: Reiter Design mit Vorlagen, Farben, Schrift, Logo, Fußzeile und Foliennummern.' }],
     punkte: [

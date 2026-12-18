@@ -242,6 +242,12 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; } form.inline
 .check { display: flex; align-items: center; gap: 8px; flex-direction: row; }
 .warn { background: #fff7e0; color: #6b4e00; border: 1px solid #f1d58a; border-radius: 8px; padding: 6px 8px; }
 .logo-prev { max-height: 36px; max-width: 120px; vertical-align: middle; background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 10px 10px; border-radius: 4px; }
+/* Direkt auf der Folie bearbeiten */
+.stage [data-field] { cursor: text; border-radius: .4cqw; outline: 1px dashed transparent; outline-offset: .6cqw; transition: outline-color .15s; }
+.stage [data-field]:hover, .stage [data-field]:focus-visible { outline-color: color-mix(in srgb, currentColor 35%, transparent); }
+.stage [data-field][contenteditable], .stage [data-field].editing { outline: 2px solid var(--t-accent, var(--main)); }
+.stage [data-field][data-empty]:not(.editing):empty::before, .stage [data-field][data-empty]:not(.editing):has(> :empty:only-child)::before { content: attr(data-empty) ' hinzufügen …'; opacity: .4; }
+.stage .inline-md { display: block; width: 100%; resize: none; overflow: hidden; border: 0; padding: 0; margin: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; font-family: inherit; outline: none; }
 .inspector .upload { align-self: flex-start; cursor: pointer; }
 /* Referentenansicht (zweites Fenster) */
 body.presenter { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 34%; grid-template-rows: 1fr auto; gap: 14px; padding: 14px; box-sizing: border-box; background: #111; color: #eee; font-family: var(--sans); }

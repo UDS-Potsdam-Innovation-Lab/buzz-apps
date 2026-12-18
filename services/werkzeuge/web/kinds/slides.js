@@ -16,16 +16,18 @@ const safeUrl = u => (/^https:\/\/|^http:\/\/localhost(:\d+)?\/media\//.test(u |
 // theme: Design des Foliensatzes (wie ein Master); pos: { nr, total } für Foliennummern
 export function renderSlide (s, theme = {}, pos = {}) {
   const th = normalizeTheme(theme)
-  const t = `<h2>${esc(s.title)}</h2>`
+  // data-field: welches Feld ein Bereich zeigt (für das Bearbeiten direkt auf der Folie)
+  const T = 'data-field="title"'; const B = 'data-field="body"'
+  const t = `<h2 ${T}>${esc(s.title)}</h2>`
   let inner
   switch (s.layout) {
-    case 'title': inner = `<h1>${esc(s.title)}</h1><div class="sub">${md(s.body)}</div>`; break
-    case 'section': inner = `<div class="kicker">Kapitel</div><h1>${esc(s.title)}</h1>`; break
-    case 'two': inner = `${t}<div class="cols2"><div>${md(s.body)}</div><div>${md(s.body2)}</div></div>`; break
-    case 'quote': inner = `<blockquote>${md(s.body)}</blockquote><div class="src">${esc(s.title)}</div>`; break
-    case 'number': inner = `<div class="big${String(s.title || '').length > 8 ? ' long' : ''}">${esc(s.title)}</div><div class="sub">${md(s.body)}</div>`; break
-    case 'image': inner = `${s.title ? t : ''}<figure>${safeUrl(s.image) ? `<img src="${esc(safeUrl(s.image))}" alt="">` : '<div class="noimg">Bild-URL fehlt</div>'}<figcaption>${md(s.body)}</figcaption></figure>`; break
-    default: inner = `${t}<div class="body">${md(s.body)}</div>`
+    case 'title': inner = `<h1 ${T}>${esc(s.title)}</h1><div class="sub" ${B}>${md(s.body)}</div>`; break
+    case 'section': inner = `<div class="kicker">Kapitel</div><h1 ${T}>${esc(s.title)}</h1>`; break
+    case 'two': inner = `${t}<div class="cols2"><div ${B}>${md(s.body)}</div><div data-field="body2">${md(s.body2)}</div></div>`; break
+    case 'quote': inner = `<blockquote ${B}>${md(s.body)}</blockquote><div class="src" ${T}>${esc(s.title)}</div>`; break
+    case 'number': inner = `<div class="big${String(s.title || '').length > 8 ? ' long' : ''}" ${T}>${esc(s.title)}</div><div class="sub" ${B}>${md(s.body)}</div>`; break
+    case 'image': inner = `<h2 ${T}>${esc(s.title)}</h2><figure>${safeUrl(s.image) ? `<img src="${esc(safeUrl(s.image))}" alt="">` : '<div class="noimg">Bild fehlt (rechts hochladen)</div>'}<figcaption ${B}>${md(s.body)}</figcaption></figure>`; break
+    default: inner = `${t}<div class="body" ${B}>${md(s.body)}</div>`
   }
   const logo = th.logo && safeUrl(th.logo) ? `<img class="slide-logo pos-${th.logoPos}" src="${esc(safeUrl(th.logo))}" alt="">` : ''
   const foot = th.footer || (th.numbers && pos.nr) ? `<div class="slide-foot"><span>${esc(th.footer)}</span>${th.numbers && pos.nr ? `<span class="slide-nr">${pos.nr}${pos.total ? ` / ${pos.total}` : ''}</span>` : ''}</div>` : ''
@@ -73,9 +75,59 @@ export function mount (ctx) {
         <span class="nr">${i + 1}</span><div class="mini">${rs(s, i)}</div></button>`
     }).join('') || '<p class="muted small" style="padding:8px">Noch keine Folien.</p>'
   }
+  // Direkt auf der Folie bearbeiten: Titel als Text, Inhalte als Markdown in einem Feld an Ort und Stelle.
+  // Solange dort getippt wird, zeichnet die Bühne nicht neu (sonst ginge der Cursor verloren).
+  let editing = null
+  const plainOk = (() => { try { const d = document.createElement('div'); d.contentEditable = 'plaintext-only'; return d.contentEditable === 'plaintext-only' } catch { return false } })()
+  function startEdit (el) {
+    const m = current && find(current)
+    const f = el.dataset.field
+    if (!m || !f || editing) return
+    step()
+    if (f === 'title') {
+      el.contentEditable = plainOk ? 'plaintext-only' : 'true'
+      el.spellcheck = true
+      editing = { el, f }
+      el.focus()
+      const r = document.createRange(); r.selectNodeContents(el); r.collapse(false)
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r)
+      el.oninput = () => { m.set('title', el.innerText.replace(/\s*\n\s*/g, ' ')); ctx.setQuote(m.get('title') || '') }
+      el.onkeydown = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); el.blur() } }
+      // Beim Verlassen nur dieses Element zurücksetzen, nicht die ganze Bühne (sonst geht ein Klick auf das nächste Feld verloren)
+      el.onblur = () => { editing = null; step(); el.removeAttribute('contenteditable'); el.oninput = el.onkeydown = el.onblur = null; if (!el.textContent.trim()) el.dataset.empty = 'Titel'; else delete el.dataset.empty }
+      return
+    }
+    const ta = document.createElement('textarea')
+    ta.className = 'inline-md'
+    ta.value = m.get(f) || ''
+    ta.setAttribute('aria-label', f === 'body2' ? 'Rechte Spalte (Markdown)' : 'Text (Markdown)')
+    ta.placeholder = '- Stichpunkt'
+    el.replaceChildren(ta)
+    el.classList.add('editing')
+    editing = { el, f }
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px' }
+    fit(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length)
+    ta.oninput = () => { m.set(f, ta.value); fit() }
+    ta.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); ta.blur() } }
+    ta.onblur = () => {
+      editing = null; step()
+      el.classList.remove('editing')
+      el.innerHTML = md(m.get(f) || '')
+      if (!el.textContent.trim()) el.dataset.empty = 'Text'; else delete el.dataset.empty
+    }
+  }
+  stage.addEventListener('click', e => { const el = e.target.closest('[data-field]'); if (el && stage.contains(el) && !el.isContentEditable && !e.target.closest('textarea')) startEdit(el) })
+  stage.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-field]') && !editing) { e.preventDefault(); startEdit(e.target) } })
+
   function renderStage () {
+    if (editing && stage.contains(editing.el)) return
     const m = current && find(current)
     stage.innerHTML = m ? rs(m.toJSON(), list().indexOf(m)) : '<p class="muted">Keine Folie ausgewählt.</p>'
+    for (const el of stage.querySelectorAll('[data-field]')) {
+      el.tabIndex = 0
+      el.title = el.dataset.field === 'title' ? 'Klicken zum Bearbeiten' : 'Klicken zum Bearbeiten (Markdown)'
+      if (!el.textContent.trim()) el.dataset.empty = el.dataset.field === 'title' ? 'Titel' : 'Text'
+    }
   }
   const tabs = () => `<div class="seg" role="tablist"><button class="btn small${tab === 'slide' ? ' on' : ' ghost'}" data-tab="slide" role="tab" aria-selected="${tab === 'slide'}">Folie</button><button class="btn small${tab === 'design' ? ' on' : ' ghost'}" data-tab="design" role="tab" aria-selected="${tab === 'design'}" title="Design für alle Folien (wie ein Master)">Design</button></div>`
   function renderDesign (force) {
