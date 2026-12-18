@@ -164,7 +164,7 @@ export function help ({ me }) {
     <div class="row" style="justify-content:center"><code class="pill-code">${esc(mcp)}</code></div>
   </div>
 
-  <nav class="chips toc"><a class="chip" href="#claude">Claude (App &amp; Web)</a><a class="chip" href="#code">Claude Code</a><a class="chip" href="#nod">Nod</a><a class="chip" href="#cli">Kommandozeile</a><a class="chip" href="#andere">Andere Programme</a><a class="chip" href="#werkzeuge">Werkzeuge</a><a class="chip" href="#sicherheit">Sicherheit</a></nav>
+  <nav class="chips toc"><a class="chip" href="#claude">Claude (App &amp; Web)</a><a class="chip" href="#code">Claude Code</a><a class="chip" href="#nod">Nod</a><a class="chip" href="#buzz">Buzz</a><a class="chip" href="#cli">Kommandozeile</a><a class="chip" href="#andere">Andere Programme</a><a class="chip" href="#werkzeuge">Werkzeuge</a><a class="chip" href="#sicherheit">Sicherheit</a></nav>
 
   <section id="claude"><h2>Claude Desktop und claude.ai</h2><div class="card"><ol class="steps">
     ${step(1, 'In Claude <b>Einstellungen → Konnektoren</b> öffnen und <b>Benutzerdefinierten Konnektor hinzufügen</b> wählen. In Team- und Enterprise-Organisationen macht das eine Person mit Admin-Rechten einmal für alle (<b>Organisationseinstellungen → Konnektoren</b>).')}
@@ -189,6 +189,13 @@ export function help ({ me }) {
     ${step(3, '<b>Browser sign-in</b> wählen (Client-ID leer lassen, Nod registriert sich selbst) und hier erlauben. Alternativ <b>Access token</b> mit einem Agenten-Schlüssel von der Startseite.')}
     ${step(4, 'Jede ändernde Aktion geht in Nod zusätzlich durch dessen Trust-Check, hier landet sie im Protokoll.')}
   </ol></div></section>
+
+  <section id="buzz"><h2>Buzz-Agenten</h2><div class="card"><ol class="steps">
+    ${step(1, 'Auf der Startseite unter <b>Agenten verbinden</b> einen Agenten-Schlüssel mit dem Namen des Agenten erzeugen.')}
+    ${step(2, 'In Buzz die Einstellungen des Agenten öffnen, <b>MCP-Server</b> → hinzufügen: Transport <b>HTTP</b>, Name <code>collabhub</code>, URL <code>${esc(mcp)}</code>.')}
+    ${step(3, 'Header <code>Authorization</code> mit dem Wert <code>Bearer wk_…</code> eintragen. Der Wert bleibt auf deinem Gerät und wird nicht mit synchronisiert.')}
+    ${step(4, 'Agent neu starten. Er sieht dann die Werkzeuge und arbeitet sichtbar unter seinem Namen mit.')}
+  </ol><p class="muted small">Buzz zeigt MCP Apps (die Live-Ansicht im Chat) noch nicht an. Der Agent schickt dann den Link, und du arbeitest im Browser mit.</p></div></section>
 
   <section id="cli"><h2>Kommandozeile</h2><div class="card">
     <p class="small">Ein kleines Programm ohne Abhängigkeiten (Node 18 oder neuer). Gut für Skripte, Cronjobs und Agenten, die lieber Shell als MCP sprechen.</p>
