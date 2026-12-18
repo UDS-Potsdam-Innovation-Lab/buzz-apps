@@ -364,3 +364,17 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .chg-media figcaption { margin-top: 6px; }
 .only-dark { display: none !important; }
 @media (prefers-color-scheme: dark) { .only-dark { display: block !important; } .only-light { display: none !important; } }
+
+/* Formatierleiste im Text-Editor */
+.editor-pane { display: flex; flex-direction: column; }
+.editor-pane .cm-editor { flex: 1; min-height: 0; }
+.fmtbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0; max-width: 820px; width: 100%; margin: 10px auto 0; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+.fmt { flex: none; min-width: 30px; height: 30px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 500 14px var(--sans); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.fmt.mono { font: 500 12px var(--mono); }
+.fmt:hover { background: var(--gray); }
+.fmt:focus-visible, .fmt-h:focus-visible { outline: 2px solid var(--main); outline-offset: 1px; }
+.fmt-h { flex: none; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 500 13px var(--sans); padding: 0 6px; cursor: pointer; }
+.fmt-h:hover { background: var(--gray); }
+.fmt-sep { flex: none; width: 1px; height: 18px; background: var(--border-strong); margin: 0 3px; }
+@media (max-width: 760px) { .fmtbar { margin-top: 6px; gap: 0; } }
+.md li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.2em; }

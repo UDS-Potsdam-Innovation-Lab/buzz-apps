@@ -4,6 +4,16 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Text-Editor mit Formatierleiste',
+    medien: [{ hell: 'toolbar-light.webp', dunkel: 'toolbar-dark.webp', alt: 'Text-Editor mit Leiste über dem Text: Absatzformat, fett, kursiv, durchgestrichen, Code, Link, Listen, Checkliste, Zitat, Tabelle, Trennlinie, Rückgängig.' }],
+    punkte: [
+      ['neu', 'Über dem Text steht jetzt eine Leiste zum Formatieren: Überschrift 1–3, fett, kursiv, durchgestrichen, Code, Link, Aufzählung, nummerierte Liste, Checkliste, Zitat, Tabelle und Trennlinie. Ein zweiter Klick nimmt das Format wieder weg.'],
+      ['neu', 'Tastenkürzel: ⌘/Strg+B fett, +I kursiv, +K Link, +E Code; ⌘/Strg+⌥/Alt+1–3 Überschrift, +0 normaler Text. Die Kürzel stehen auch im Hinweis der Knöpfe.'],
+      ['besser', 'Rückgängig und Wiederholen (Knöpfe und ⌘/Strg+Z) nehmen nur eigene Änderungen zurück, nicht die von anderen Personen oder Agenten im selben Text.'],
+      ['besser', 'Markierter Text ist im dunklen Modus wieder gut lesbar; Checklisten zeigen in der Vorschau Kästchen statt Punkte.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Folien direkt auf der Folie bearbeiten',
     medien: [{ hell: 'direkt-light.webp', dunkel: 'direkt-dark.webp', alt: 'Text wird direkt auf der Folie bearbeitet, das Feld rechts zieht live mit.' }],
     punkte: [
