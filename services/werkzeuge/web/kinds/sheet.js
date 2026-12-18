@@ -1,5 +1,5 @@
 // Tabelle: Raster mit Formeln, live geteilt. Zellen liegen in Y.Map 'cells' ("A1" -> Rohwert).
-import { computeAll, display, isErr, colName, parseRef, ref } from '../../shared/formula.js'
+import { computeAll, display, isErr, colName, parseRef, ref, spills } from '../../shared/formula.js'
 import { esc } from '../core.js'
 import { parseRange, rangeText, guessRange, fields, chartData, chartSvg, pivotTable, pivotHtml, cleanView, CHART_TYPES, AGGREGATES, MAX_VIEWS } from '../../shared/analysis.js'
 
@@ -29,15 +29,21 @@ export function mount (ctx) {
   let editing = null // {input, key}
   let others = []
 
+  let lastVals = {}
+  let spillOf = new Map() // übergelaufene Zelle -> Ankerzelle
   const size = () => {
     let mc = 7; let mr = 30
-    for (const k of cells.keys()) { const r = parseRef(k); if (r) { mc = Math.max(mc, r[0] + 3); mr = Math.max(mr, r[1] + 10) } }
+    for (const k of [...cells.keys(), ...Object.keys(lastVals)]) { const r = parseRef(k); if (r) { mc = Math.max(mc, r[0] + 3); mr = Math.max(mr, r[1] + 10) } }
     return [Math.min(mc, 52), Math.min(mr, 2000)]
   }
 
   function render () {
     const raw = cells.toJSON()
     const vals = computeAll(raw)
+    lastVals = vals
+    const spilledFrom = new Map()
+    for (const [anchor, rng] of Object.entries(spills(vals))) { const [a, z] = rng.split(':').map(parseRef); for (let rr = a[1]; rr <= z[1]; rr++) for (let cc = a[0]; cc <= z[0]; cc++) if (rr !== a[1] || cc !== a[0]) spilledFrom.set(ref(cc, rr), anchor) }
+    spillOf = spilledFrom
     const [nc, nr] = size()
     const b = box()
     const focusMap = new Map()
@@ -51,7 +57,7 @@ export function mount (ctx) {
         const k = ref(c, r)
         const v = vals[k]
         const p = focusMap.get(k)
-        const cls = [typeof v === 'number' ? 'num' : '', isErr(v) ? 'err' : '', sel[0] === c && sel[1] === r ? 'sel' : '', inBox(b, c, r) ? 'inrange' : '', p ? 'peer' : '', String(raw[k] ?? '').startsWith('=') ? 'fx' : ''].filter(Boolean).join(' ')
+        const cls = [typeof v === 'number' ? 'num' : '', isErr(v) ? 'err' : '', sel[0] === c && sel[1] === r ? 'sel' : '', inBox(b, c, r) ? 'inrange' : '', p ? 'peer' : '', String(raw[k] ?? '').startsWith('=') ? 'fx' : '', spilledFrom.has(k) ? 'spill' : ''].filter(Boolean).join(' ')
         html += `<td data-k="${k}" class="${cls}"${p ? ` style="--c:${esc(p.color)}" data-who="${esc(p.name)}"` : ''}>${esc(v === undefined ? '' : display(v))}</td>`
       }
       html += '</tr>'
@@ -66,6 +72,8 @@ export function mount (ctx) {
     const b = box()
     nameEl.textContent = b && (b.c1 !== b.c2 || b.r1 !== b.r2) ? rangeText(b) : k
     if (document.activeElement !== fx) fx.value = cells.get(k) ?? ''
+    const from = spillOf.get(k)
+    fx.placeholder = from && !cells.get(k) ? `Übergelaufen aus ${from}: ${cells.get(from) || ''}` : 'Wert oder =Formel, z. B. =SUMME(B2:B5) oder =SVERWEIS(…)'
   }
   function select (c, r, scroll = true, extend = false) {
     if (extend) { if (!anchor) anchor = [...sel] } else anchor = null

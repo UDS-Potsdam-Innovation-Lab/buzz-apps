@@ -173,6 +173,7 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; } form.inline
 .grid td { min-width: 110px; max-width: 280px; height: 28px; padding: 0 8px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: cell; background: var(--bg); position: relative; }
 .grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .grid td.err { color: var(--danger); }
+.grid td.spill { color: var(--muted); font-style: italic; }
 .grid td.sel { outline: 2px solid var(--accent-text); outline-offset: -2px; background: var(--panel); }
 .grid td.peer { box-shadow: inset 0 0 0 2px var(--c); }
 .grid td.peer::after { content: attr(data-who); position: absolute; right: 0; top: 0; font-size: 9px; line-height: 1; padding: 1px 3px; background: var(--c); color: #fff; border-bottom-left-radius: 4px; }

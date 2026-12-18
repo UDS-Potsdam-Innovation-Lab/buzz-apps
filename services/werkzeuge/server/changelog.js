@@ -4,6 +4,15 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'XVERWEIS, FILTER, SORTIEREN und EINDEUTIG',
+    medien: [{ hell: 'dynamisch-light.webp', dunkel: 'dynamisch-dark.webp', alt: 'Tabelle mit FILTER, SORTIEREN und EINDEUTIG: die Ergebnisse laufen kursiv in die Nachbarzellen über.' }],
+    punkte: [
+      ['neu', 'Tabellen kennen XVERWEIS (XLOOKUP), FILTER, SORTIEREN (SORT) und EINDEUTIG (UNIQUE) wie in Excel 365.'],
+      ['neu', 'Ergebnisse mit mehreren Werten laufen in die Nachbarzellen über (kursiv dargestellt; die Formelzeile zeigt, woher sie kommen). Steht dort schon etwas, erscheint #SPILL!.'],
+      ['besser', 'Beim Excel-Export bleiben diese Formeln echte Excel-Formeln.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Sicherer und stabiler',
     punkte: [
       ['behoben', 'Eine fehlerhafte Anfrage konnte den Server neu starten lassen. Das geht nicht mehr, und bei einem unerwarteten Fehler wird vorher alles gespeichert.'],

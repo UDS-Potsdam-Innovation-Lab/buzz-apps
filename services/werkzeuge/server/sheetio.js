@@ -1,7 +1,7 @@
 // Tabellen als xlsx/csv exportieren und importieren.
 // Bibliothek: @e965/xlsx (SheetJS Community Edition, Apache-2.0), wie in nod (n8n).
 import * as XLSX from '@e965/xlsx'
-import { computeAll, excelFormula, parseRef, colName, isErr } from '../shared/formula.js'
+import { computeAll, excelFormula, parseRef, colName, isErr, spills } from '../shared/formula.js'
 import { pivotTable } from '../shared/analysis.js'
 
 export const MAX_IMPORT_CELLS = 50000
@@ -15,15 +15,23 @@ function bounds (cells) {
 function worksheet (cells) {
   const vals = computeAll(cells)
   const ws = {}
+  const sp = spills(vals)
+  // Übergelaufene Werte als Teil einer Array-Formel (Excel zeigt sie als {=…})
+  for (const k of Object.keys(vals)) {
+    if (k in cells || !parseRef(k)) continue
+    const v = vals[k]
+    ws[k] = isErr(v) ? { t: 'e', w: String(v.value) } : typeof v === 'number' ? { t: 'n', v } : typeof v === 'boolean' ? { t: 'b', v } : { t: 's', v: String(v ?? '') }
+  }
   for (const [k, raw] of Object.entries(cells)) {
     if (!parseRef(k)) continue
     const v = vals[k]
     const cell = {}
     if (isErr(v)) { cell.t = 'e'; cell.w = String(v.value) } else if (typeof v === 'number') { cell.t = 'n'; cell.v = v } else if (typeof v === 'boolean') { cell.t = 'b'; cell.v = v } else { cell.t = 's'; cell.v = String(v ?? '') }
     if (String(raw).startsWith('=')) cell.f = excelFormula(raw)
+    if (sp[k.toUpperCase()]) cell.F = sp[k.toUpperCase()]
     ws[k.toUpperCase()] = cell
   }
-  const { mc, mr } = bounds(cells)
+  const { mc, mr } = bounds(vals)
   ws['!ref'] = `A1:${colName(mc)}${mr + 1}`
   return ws
 }
@@ -48,7 +56,7 @@ export function toXlsx (cells, title = 'Tabelle', views = []) {
 
 export function toCsv (cells) {
   const vals = computeAll(cells)
-  const { mc, mr } = bounds(cells)
+  const { mc, mr } = bounds(vals)
   const q = s => /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   const lines = []
   for (let r = 0; r <= mr; r++) {
