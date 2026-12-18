@@ -1,4 +1,5 @@
 // Dokumente: Yjs-Räume mit Live-Sync (y-websocket-Protokoll), Rechte, Versionen, Kommentare und Agenten-Präsenz.
+import { normalizeTheme } from '../shared/theme.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as Y from 'yjs'
@@ -85,11 +86,21 @@ export function copyDoc (actor, id, title) {
   let data = serialize(room)
   if (room.kind === 'slides') data = JSON.stringify(JSON.parse(data).map(({ id: _, ...s }) => s))
   const meta = createDoc(actor, title, data, kindOf(src))
+  if (room.kind === 'slides' && room.theme.size) setTheme(meta.id, actor, room.theme.toJSON())
   meta.copiedFrom = id
   if (src.policy) meta.policy = { ...src.policy }
   save()
   return meta
 }
+
+// Design eines Foliensatzes setzen (geprüft); Rückgabe: vollständiges Design
+export function setTheme (id, actor, theme) {
+  const room = getRoom(id)
+  const n = normalizeTheme(theme)
+  room.doc.transact(() => { for (const [k, v] of Object.entries(n)) room.theme.set(k, v) }, { actor: actor.id })
+  return n
+}
+export const themeOf = id => normalizeTheme(getRoom(id).theme.toJSON())
 
 export function deleteDoc (id) {
   const room = rooms.get(id)
@@ -112,6 +123,7 @@ export function getRoom (id) {
     text: doc.getText('md'), // Text: Markdown; App: HTML-Code
     cells: doc.getMap('cells'), // Tabelle: "A1" -> Rohwert
     slides: doc.getArray('slides'), // Folien: Y.Map je Folie
+    theme: doc.getMap('theme'), // Folien: Design (shared/theme.js)
     views: doc.getArray('views'), // Tabelle: Diagramme und Pivots (shared/analysis.js)
     data: doc.getMap('data'), // App: gemeinsamer Speicher
     comments: doc.getArray('comments'),

@@ -254,7 +254,7 @@ app.get('/d/:id/export.:fmt', needLogin, async (req, res) => {
   res.set('Content-Disposition', `attachment; filename="${kind === 'slides' ? 'folien' : 'tabelle'}.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}.${fmt}`)
   if (fmt === 'pptx') {
     res.type('application/vnd.openxmlformats-officedocument.presentationml.presentation')
-    try { (await slidesio.toPptx(docs.getRoom(meta.id).slides.toArray().map(m => m.toJSON()))).pipe(res) } catch (e) { res.status(500).type('text/plain').send('Export fehlgeschlagen: ' + e.message) }
+    try { (await slidesio.toPptx(docs.getRoom(meta.id).slides.toArray().map(m => m.toJSON()), docs.themeOf(meta.id))).pipe(res) } catch (e) { res.status(500).type('text/plain').send('Export fehlgeschlagen: ' + e.message) }
     return
   }
   const cells = docs.getRoom(meta.id).cells.toJSON()
@@ -269,6 +269,7 @@ app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit
     try { d = slidesio.fromPptx(req.body, { saveImage: saveMedia }) } catch { return res.status(400).json({ error: 'Die PowerPoint-Datei ließ sich nicht lesen.' }) }
     if (!d.slides.length) return res.status(400).json({ error: 'Keine Folien gefunden.' })
     const m = docs.createDoc(req.person, filename.replace(/\.[^.]+$/, '') || 'Import', JSON.stringify(d.slides), 'slides')
+    if (d.theme) docs.setTheme(m.id, req.person, d.theme)
     audit.log(req.person, { tool: 'import', doc: m.id, via: 'web', note: filename })
     return res.json({ id: m.id, url: `/d/${m.id}`, notes: d.notes })
   }

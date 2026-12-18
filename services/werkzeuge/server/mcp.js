@@ -12,6 +12,7 @@ import * as slidesio from './slidesio.js'
 import { saveMedia } from './media.js'
 import { chartData, pivotTable, pivotText, cleanView, CHART_TYPES, AGGREGATES, MAX_VIEWS } from '../shared/analysis.js'
 import { APP_BASE, APP_GUIDE } from '../shared/app-guide.js'
+import { normalizeTheme, applyPreset, contrastWarnings, PRESETS, FONTS, LOGO_POS } from '../shared/theme.js'
 import { paginate, order, decodeCursor, encodeCursor, DEFAULT_LIMIT, MAX_LIMIT } from '../shared/page.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
@@ -25,7 +26,7 @@ const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image']
 const HOW = {
   text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
   sheet: 'Zellen "A1" -> Wert oder Formel. Rund 140 Funktionen wie in Excel (SUM, AVERAGE, IF, IFERROR, VLOOKUP, INDEX/MATCH, SUMIFS, COUNTIFS, TEXT, DATE, …), englisch mit Komma (=IF(A1>5,"ja","nein")) oder deutsch mit Semikolon (=WENN(A1>5;"ja";"nein"), =SUMME(B2:B9)). & verbindet Text. Ändern mit sheet_set; Diagramme und Pivot-Tabellen mit sheet_view; Export/Import mit export_table/import_table.',
-  slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
+  slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit. Design für alle Folien (Farben, Schrift, Logo, Fußzeile, Nummern) mit slides_theme.`,
   app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await collabhub.get(key), await collabhub.set(key, value), collabhub.onChange(fn); pro Person collabhub.mine.get/set; KI collabhub.llm.complete(prompt); Werkzeuge collabhub.tools.call(name, args), vorher in <meta name="collabhub-tools" content="list,read"> erklären. Kein Netzwerkzugriff nach außen. Vor dem Bauen app_guide lesen (Regeln + Grundgerüst hell/dunkel). Ändern mit write oder edit.'
 }
 
@@ -97,7 +98,7 @@ export function sheetView (cells, views = [], { range } = {}) {
 }
 function content (room, opts = {}) {
   if (room.kind === 'sheet') return sheetView(room.cells.toJSON(), room.views.toArray(), opts)
-  if (room.kind === 'slides') return { folien: room.slides.toArray().map((m, i) => ({ nr: i + 1, ...m.toJSON() })) }
+  if (room.kind === 'slides') return { design: normalizeTheme(room.theme.toJSON()), folien: room.slides.toArray().map((m, i) => ({ nr: i + 1, ...m.toJSON() })) }
   if (room.kind === 'app') return { code: room.text.toString(), daten: room.data.toJSON() }
   const md = room.text.toString()
   return { gliederung: headings(md).map(h => `${'#'.repeat(h.level)} ${h.text}`), markdown: md }
@@ -357,7 +358,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
 
   tool('export_slides', 'Folien als PowerPoint: gibt den Download-Link (pptx) zurück, den Menschen öffnen können.', { id: z.string() }, async ({ id }) => {
     const meta = need(id, ['slides'])
-    return ok({ titel: meta.title, pptx: `${PUBLIC_URL}/d/${id}/export.pptx`, hinweis: 'Sprechernotizen sind im Export noch nicht enthalten.' })
+    return ok({ titel: meta.title, pptx: `${PUBLIC_URL}/d/${id}/export.pptx`, hinweis: 'Mit Design (Farben, Schrift, Logo, Fußzeile) und Sprechernotizen.' })
   })
 
   tool('import_slides', 'Folien aus einer PowerPoint-Datei (pptx, Base64) anlegen: Titel, Texte, Stichpunkte, Sprechernotizen und Bilder (eins je Folie, als Folie „Bild“) werden übernommen.', {
@@ -366,6 +367,7 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     const d = slidesio.fromPptx(Buffer.from(base64, 'base64'), { saveImage: saveMedia })
     if (!d.slides.length) return fail('Keine Folien gefunden.')
     const meta = docs.createDoc(actor, title, JSON.stringify(d.slides), 'slides')
+    if (d.theme) docs.setTheme(meta.id, actor, d.theme)
     return opened(meta, JSON.stringify({ id: meta.id, art: 'slides', link: link(meta.id), folien: d.slides.length, hinweise: d.notes }, null, 2))
   }, withUi)
 
@@ -377,6 +379,27 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(),
     body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional()
   })
+  const HEXC = z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()
+  tool('slides_theme', `Folien: Design für alle Folien eines Satzes (wie eine Masterfolie), gilt auch im PowerPoint- und PDF-Export. Vorlagen: ${Object.entries(PRESETS).map(([k, p]) => `${k} (${p.label})`).join(', ')}. Mit preset werden Farben und Schrift der Vorlage gesetzt, einzelne Angaben überschreiben sie. Nur angegebene Felder ändern sich. Achte auf Kontrast (Text mindestens 4,5:1).`, {
+    id: z.string(),
+    preset: z.enum(Object.keys(PRESETS)).optional(),
+    bg: HEXC, fg: HEXC, accent: HEXC, titleBg: HEXC, titleFg: HEXC, sectionBg: HEXC, sectionFg: HEXC,
+    font: z.enum(Object.keys(FONTS)).optional().describe(Object.entries(FONTS).map(([k, f]) => `${k} = ${f.label}`).join(', ')),
+    logo: z.string().max(500).optional().describe('https-URL eines Bildes oder "" zum Entfernen'),
+    logoPos: z.enum(Object.keys(LOGO_POS)).optional(),
+    footer: z.string().max(80).optional(),
+    numbers: z.boolean().optional().describe('Foliennummern zeigen')
+  }, async ({ id, preset, ...fields }) => {
+    need(id, ['slides'])
+    let t = docs.themeOf(id)
+    if (preset) t = applyPreset(t, preset)
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) t[k] = v
+    if (['bg', 'fg', 'accent', 'titleBg', 'titleFg', 'sectionBg', 'sectionFg', 'font'].some(k => fields[k] !== undefined)) t.preset = 'eigen'
+    const n = docs.setTheme(id, actor, t)
+    const warn = contrastWarnings(n)
+    return ok({ design: n, ...(warn.length ? { warnungen: warn } : {}) })
+  })
+
   tool('slides_edit', `Folien: Änderungen als Liste von Operationen. Layouts: title (Titelfolie, body = Untertitel), section (Kapitel), text (Titel + Markdown-Stichpunkte), two (zwei Spalten body/body2), quote (body = Zitat, title = Quelle), number (title = große Zahl, body = Erklärung), image (image-URL, body = Bildunterschrift). Eine Aussage pro Folie, höchstens 5 Stichpunkte.`, {
     id: z.string(),
     ops: z.array(z.discriminatedUnion('op', [

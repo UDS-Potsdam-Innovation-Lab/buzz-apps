@@ -5,9 +5,9 @@ import { Readable } from 'node:stream'
 import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { deckToPptx } from './vendor/cf-pptx.js'
 import { localMedia } from './media.js'
+import { normalizeTheme, themeFromOoxml, FONTS } from '../shared/theme.js'
 
-const W = 1200; const M = 80
-const ACCENT = '#3fb68b'
+const W = 1200; const H = 675; const M = 80
 
 // Markdown grob zu Text: Stichpunkte als Zeilen, Hervorhebungen weg
 function plain (md = '') {
@@ -37,41 +37,83 @@ async function imageData (url) {
   } catch { return null }
 }
 
-function bodyBlocks (md, x, y, w, h) {
+function bodyBlocks (md, x, y, w, h, th) {
   if (!String(md || '').trim()) return []
   // Stichpunkte als Text mit „•“: größer und in unserer Farbe statt der festen Liste des Renderers
   const text = isList(md)
     ? String(md).split('\n').filter(l => l.trim()).map(l => `${'    '.repeat(Math.floor((/^\s*/.exec(l)[0].length) / 2))}•  ${plain(l)}`).join('\n')
     : plain(md)
-  return [{ type: 'text', x, y, w, h, props: { text, fontSize: w < 700 ? 24 : 28, lineHeight: 1.5, color: '#1d1d1f' } }]
+  return [{ type: 'text', x, y, w, h, props: { text, fontSize: w < 700 ? 24 : 28, lineHeight: 1.5, color: th.fg, fontFamily: th.ff } }]
 }
 
-async function slideBlocks (s) {
+// th: geprüftes Design (shared/theme.js) plus ff = Schriftname für PowerPoint
+async function slideBlocks (s, th) {
   const t = s.title || ''
-  const bar = { type: 'shape', x: 0, y: 0, w: W, h: 10, props: { kind: 'rect', fill: ACCENT } }
-  const title = (y, fontSize, extra = {}) => t ? [{ type: 'title', x: M, y, w: W - 2 * M, props: { text: t, fontSize, weight: 650, color: '#111111', ...extra } }] : []
+  const ff = th.ff
+  const bar = { type: 'shape', x: 0, y: 0, w: W, h: 10, props: { kind: 'rect', fill: th.accent } }
+  const title = (y, fontSize, extra = {}) => t ? [{ type: 'title', x: M, y, w: W - 2 * M, props: { text: t, fontSize, weight: 650, color: th.fg, fontFamily: ff, ...extra } }] : []
+  const body = (md, x, y, w, h) => bodyBlocks(md, x, y, w, h, th)
   switch (s.layout) {
-    // wie in der Oberfläche: Titelfolie dunkel, Kapitel in Mint
-    case 'title': return [...title(240, 64, { color: '#ffffff' }), ...(s.body ? [{ type: 'subtitle', x: M, y: 400, w: W - 2 * M, props: { text: plain(s.body), fontSize: 26, color: '#e6e6e6' } }] : [])]
-    case 'section': return [{ type: 'shape', x: M, y: 250, w: 80, h: 8, props: { kind: 'rect', fill: '#111111' } }, ...title(280, 54)]
-    case 'two': return [bar, ...title(56, 40), ...bodyBlocks(s.body, M, 170, 500, 440), ...bodyBlocks(s.body2, 620, 170, 500, 440)]
-    case 'quote': return [bar, { type: 'text', x: M + 40, y: 180, w: W - 2 * M - 80, props: { text: `„${plain(s.body)}“`, fontSize: 38, lineHeight: 1.3, color: '#111111' } }, ...(t ? [{ type: 'subtitle', x: M + 40, y: 470, w: W - 2 * M - 80, props: { text: `– ${t}`, fontSize: 22, color: '#555555' } }] : [])]
-    case 'number': return [bar, ...title(150, 120, { color: ACCENT }), ...bodyBlocks(s.body, M, 360, W - 2 * M, 220)]
+    // wie in der Oberfläche: Titelfolie und Kapitel in den Farben des Designs
+    case 'title': return [...title(240, 64, { color: th.titleFg }), ...(s.body ? [{ type: 'subtitle', x: M, y: 400, w: W - 2 * M, props: { text: plain(s.body), fontSize: 26, color: th.titleFg, fontFamily: ff } }] : [])]
+    case 'section': return [{ type: 'shape', x: M, y: 250, w: 80, h: 8, props: { kind: 'rect', fill: th.sectionFg } }, ...title(280, 54, { color: th.sectionFg })]
+    case 'two': return [bar, ...title(56, 40), ...body(s.body, M, 170, 500, 440), ...body(s.body2, 620, 170, 500, 440)]
+    case 'quote': return [bar, { type: 'text', x: M + 40, y: 180, w: W - 2 * M - 80, props: { text: `„${plain(s.body)}“`, fontSize: 38, lineHeight: 1.3, color: th.fg, fontFamily: ff } }, ...(t ? [{ type: 'subtitle', x: M + 40, y: 470, w: W - 2 * M - 80, props: { text: `– ${t}`, fontSize: 22, color: th.fg, fontFamily: ff } }] : [])]
+    case 'number': return [bar, ...title(150, 120, { color: th.accent }), ...body(s.body, M, 360, W - 2 * M, 220)]
     case 'image': {
       const src = await imageData(s.image)
-      return [bar, ...title(40, 36), src ? { type: 'image', x: M, y: 120, w: W - 2 * M, h: 460, props: { src, fit: 'contain', alt: plain(s.body) || t } } : { type: 'box', x: M, y: 120, w: W - 2 * M, h: 460, props: { title: 'Bild', body: s.image || '' } }, ...(s.body ? [{ type: 'subtitle', x: M, y: 600, w: W - 2 * M, props: { text: plain(s.body), fontSize: 18, color: '#555555' } }] : [])]
+      return [bar, ...title(40, 36), src ? { type: 'image', x: M, y: 120, w: W - 2 * M, h: 460, props: { src, fit: 'contain', alt: plain(s.body) || t } } : { type: 'box', x: M, y: 120, w: W - 2 * M, h: 460, props: { title: 'Bild', body: s.image || '' } }, ...(s.body ? [{ type: 'subtitle', x: M, y: 600, w: W - 2 * M, props: { text: plain(s.body), fontSize: 18, color: th.fg, fontFamily: ff } }] : [])]
     }
-    default: return [bar, ...title(56, 40), ...bodyBlocks(s.body, M, 170, W - 2 * M, 440)]
+    default: return [bar, ...title(56, 40), ...body(s.body, M, 170, W - 2 * M, 440)]
   }
 }
 
-export async function toPptx (slides) {
-  const bg = { title: '#151515', section: '#7ddcbc' }
-  const deck = { slides: await Promise.all((slides.length ? slides : [{ layout: 'title', title: '' }]).map(async s => ({ background: { color: bg[s.layout] || '#ffffff', inset: false }, blocks: await slideBlocks(s) }))) }
+// Wiederkehrende Teile wie auf einer Masterfolie: Logo, Fußzeile, Foliennummer
+function masterBlocks (th, logoSrc, layout, nr, total) {
+  const fg = layout === 'title' ? th.titleFg : layout === 'section' ? th.sectionFg : th.fg
+  const out = []
+  if (logoSrc) {
+    const lw = 200; const lh = 70
+    const x = th.logoPos.endsWith('l') ? 40 : W - 40 - lw
+    const y = th.logoPos.startsWith('t') ? 26 : H - 26 - lh
+    out.push({ type: 'image', x, y, w: lw, h: lh, props: { src: logoSrc, fit: 'contain', alt: 'Logo' } })
+  }
+  const left = logoSrc && th.logoPos === 'bl' ? 260 : M
+  const right = logoSrc && th.logoPos === 'br' ? W - 260 : W - M
+  if (th.footer) out.push({ type: 'text', x: left, y: H - 50, w: Math.max(200, right - left - 140), h: 30, props: { text: th.footer.toUpperCase(), fontSize: 14, color: fg, fontFamily: th.ff } })
+  if (th.numbers) out.push({ type: 'text', x: right - 120, y: H - 50, w: 120, h: 30, props: { text: `${nr} / ${total}`, fontSize: 14, color: fg, align: 'right', fontFamily: th.ff } })
+  return out
+}
+
+export async function toPptx (slides, theme = {}) {
+  const th = { ...normalizeTheme(theme) }
+  th.ff = FONTS[th.font].pptx
   const list = slides.length ? slides : [{ layout: 'title', title: '' }]
-  if (!list.some(s => String(s.notes || '').trim())) return Readable.fromWeb(deckToPptx(deck))
-  const buf = Buffer.from(await new Response(deckToPptx(deck)).arrayBuffer())
-  return Readable.from([withNotes(buf, list.map(s => plain(s.notes || '')))])
+  const logoSrc = th.logo ? await imageData(th.logo) : null
+  const bg = { title: th.titleBg, section: th.sectionBg }
+  const deck = { slides: await Promise.all(list.map(async (s, i) => ({ background: { color: bg[s.layout] || th.bg, inset: false }, blocks: [...await slideBlocks(s, th), ...masterBlocks(th, logoSrc, s.layout, i + 1, list.length)] }))) }
+  let buf = Buffer.from(await new Response(deckToPptx(deck)).arrayBuffer())
+  buf = withTheme(buf, th)
+  if (list.some(s => String(s.notes || '').trim())) buf = withNotes(buf, list.map(s => plain(s.notes || '')))
+  return Readable.from([buf])
+}
+
+// Design in den Master der pptx schreiben (ppt/theme/theme1.xml): Farben und Schriften.
+// So passen neue Folien, die man in PowerPoint anlegt, zum Satz.
+export function withTheme (buf, th) {
+  const files = unzipSync(new Uint8Array(buf))
+  const name = 'ppt/theme/theme1.xml'
+  if (!files[name]) return buf
+  const c = h => h.replace('#', '').toUpperCase()
+  const set = (xml, tag, hex) => xml.replace(new RegExp(`<a:${tag}>[\\s\\S]*?</a:${tag}>`), `<a:${tag}><a:srgbClr val="${c(hex)}"/></a:${tag}>`)
+  let x = strFromU8(files[name])
+  x = set(x, 'dk1', th.fg); x = set(x, 'lt1', th.bg); x = set(x, 'dk2', th.titleBg); x = set(x, 'lt2', th.sectionBg); x = set(x, 'accent1', th.accent)
+  x = x.replace(/(<a:(?:major|minor)Font><a:latin typeface=")[^"]*"/g, `$1${th.ff}"`)
+  x = x.replace(/<a:clrScheme name="[^"]*"/, '<a:clrScheme name="CollabHub"').replace(/<a:fontScheme name="[^"]*"/, `<a:fontScheme name="${th.ff}"`)
+  files[name] = strToU8(x)
+  const ordered = { '[Content_Types].xml': files['[Content_Types].xml'] }
+  for (const [k, v] of Object.entries(files)) if (k !== '[Content_Types].xml') ordered[k] = v
+  return Buffer.from(zipSync(ordered))
 }
 
 // ---------- Sprechernotizen ----------
@@ -152,16 +194,18 @@ const asMd = (paras, bullets) => paras.map(p => (bullets && !p.noBullet) || p.ma
 
 // saveImage(bytes, ext) -> URL (optional): übernimmt das erste Bild einer Folie als Folie „Bild“.
 export function fromPptx (buf, { saveImage } = {}) {
-  const files = unzipSync(new Uint8Array(buf), { filter: f => /^ppt\/(presentation\.xml|_rels\/presentation\.xml\.rels|slides\/slide\d+\.xml|slides\/_rels\/slide\d+\.xml\.rels|notesSlides\/notesSlide\d+\.xml)$/.test(f.name) || (!!saveImage && /^ppt\/media\/[^/]+\.(png|jpe?g|gif)$/i.test(f.name) && f.originalSize < 8_000_000) })
+  const files = unzipSync(new Uint8Array(buf), { filter: f => /^ppt\/(theme\/theme1\.xml|presentation\.xml|_rels\/presentation\.xml\.rels|slides\/slide\d+\.xml|slides\/_rels\/slide\d+\.xml\.rels|notesSlides\/notesSlide\d+\.xml)$/.test(f.name) || (!!saveImage && /^ppt\/media\/[^/]+\.(png|jpe?g|gif)$/i.test(f.name) && f.originalSize < 8_000_000) })
   const read = n => files[n] ? strFromU8(files[n]) : ''
   const rels = Object.fromEntries([...read('ppt/_rels/presentation.xml.rels').matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g)].map(m => [m[1], m[2]]))
   const order = [...read('ppt/presentation.xml').matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map(m => 'ppt/' + rels[m[1]].replace(/^\/?ppt\//, '').replace(/^\.\.\//, ''))
   const notes = []
+  const slideH = Number((/<p:sldSz\b[^>]*cy="(\d+)"/.exec(read('ppt/presentation.xml')) || [])[1]) || 6858000
   let images = 0; let taken = 0
   const slides = order.map(path => {
     const xml = read(path)
     const relXml = read(path.replace('slides/', 'slides/_rels/') + '.rels')
-    const pics = xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g) || []
+    // Logos aus unserem Export (descr="Logo") sind Teil des Designs, kein Folienbild
+    const pics = (xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g) || []).filter(p => !/descr="Logo"/.test(p))
     images += pics.length
     // Erstes Bild der Folie (r:embed -> ../media/imageN.ext)
     let picUrl = null
@@ -174,7 +218,8 @@ export function fromPptx (buf, { saveImage } = {}) {
     }
     const notesPath = (/Target="\.\.\/notesSlides\/(notesSlide\d+\.xml)"/.exec(relXml) || [])[1]
     const noteText = notesPath ? shapes(read('ppt/notesSlides/' + notesPath)).filter(s => s.type === 'body').map(s => s.paras.map(p => p.text).join('\n')).join('\n') : ''
-    const sh = shapes(xml)
+    // Fußzeile und Foliennummer aus unserem Export (unterster Rand, kurz) nicht als Inhalt übernehmen
+    const sh = shapes(xml).filter(x => !(x.type == null && x.y > slideH * 0.91 && x.paras.map(p => p.text).join(' ').length <= 90))
     const titleSh = sh.find(s => s.type === 'title' || s.type === 'ctrTitle')
     const sub = sh.find(s => s.type === 'subTitle')
     const bodies = sh.filter(s => s !== titleSh && s !== sub && s.type !== 'sldNum' && s.type !== 'dt' && s.type !== 'ftr').sort((a, b) => a.x - b.x || a.y - b.y)
@@ -196,5 +241,8 @@ export function fromPptx (buf, { saveImage } = {}) {
   })
   if (taken) notes.push(`${taken} Bild(er) als Folie „Bild“ übernommen.`)
   if (images > taken) notes.push(`${images - taken} Bild(er) wurden nicht übernommen (nur ein Bild je Folie, und nur auf Folien mit wenig Text).`)
-  return { slides, notes }
+  // Design aus dem Master übernehmen (Farben, Schriftart)
+  const th = themeFromOoxml(read('ppt/theme/theme1.xml'))
+  if (th) notes.push(`Design aus der Vorlage übernommen (Farben${th.fontName ? `, Schrift ähnlich „${th.fontName}“` : ''}).`)
+  return { slides, notes, theme: th?.theme || null }
 }

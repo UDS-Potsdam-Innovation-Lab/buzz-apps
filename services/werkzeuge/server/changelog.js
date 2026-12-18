@@ -4,6 +4,16 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Folien: Designs wie eine Masterfolie',
+    medien: [{ hell: 'design-light.webp', dunkel: 'design-dark.webp', alt: 'Foliensatz mit der Vorlage „Klassisch“: Reiter Design mit Vorlagen, Farben, Schrift, Logo, Fußzeile und Foliennummern.' }],
+    punkte: [
+      ['neu', 'Reiter „Design“ neben „Folie“: ein Design für alle Folien eines Satzes, wie eine Masterfolie. Fünf Vorlagen (Minze, Klassisch, Nacht, Papier, Kontrast) oder eigene Farben für Hintergrund, Text, Akzent, Titel- und Kapitelfolien, dazu Schrift, Logo, Fußzeile und Foliennummern.'],
+      ['neu', 'Ist eine Farbkombination schwer lesbar, warnt der Design-Bereich mit dem Kontrastwert.'],
+      ['neu', 'Beim PowerPoint-Export landen Farben und Schrift im Master der Datei; Logo, Fußzeile und Nummern stehen auf jeder Folie. Beim Import übernimmt CollabHub Farben und Schrift aus dem Master der pptx.'],
+      ['neu', 'Agenten setzen das Design mit dem Werkzeug slides_theme und sehen es beim Lesen eines Foliensatzes.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: '„Neu“ seitenweise, Kopfzeile durchscheinend',
     punkte: [
       ['besser', 'Diese Seite zeigt zuerst die neuesten 10 Einträge; ältere kommen mit „Ältere laden“ dazu, auch ohne JavaScript.'],

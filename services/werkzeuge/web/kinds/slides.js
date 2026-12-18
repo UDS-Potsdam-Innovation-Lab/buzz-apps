@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { esc, api } from '../core.js'
+import { normalizeTheme, applyPreset, themeStyle, contrastWarnings, PRESETS, FONTS, LOGO_POS, COLOR_FIELDS } from '../../shared/theme.js'
 
 export const LAYOUTS = [
   ['title', 'Titelfolie'], ['section', 'Kapitel'], ['text', 'Titel + Text'], ['two', 'Zwei Spalten'],
@@ -12,7 +13,9 @@ const md = s => DOMPurify.sanitize(marked.parse(String(s || '')))
 // https-Bilder; dazu eigene Medien beim lokalen Testen (http://localhost/media/…)
 const safeUrl = u => (/^https:\/\/|^http:\/\/localhost(:\d+)?\/media\//.test(u || '') ? u : '')
 
-export function renderSlide (s) {
+// theme: Design des Foliensatzes (wie ein Master); pos: { nr, total } für Foliennummern
+export function renderSlide (s, theme = {}, pos = {}) {
+  const th = normalizeTheme(theme)
   const t = `<h2>${esc(s.title)}</h2>`
   let inner
   switch (s.layout) {
@@ -24,12 +27,17 @@ export function renderSlide (s) {
     case 'image': inner = `${s.title ? t : ''}<figure>${safeUrl(s.image) ? `<img src="${esc(safeUrl(s.image))}" alt="">` : '<div class="noimg">Bild-URL fehlt</div>'}<figcaption>${md(s.body)}</figcaption></figure>`; break
     default: inner = `${t}<div class="body">${md(s.body)}</div>`
   }
-  return `<div class="slide l-${esc(s.layout || 'text')}"><div class="slide-in">${inner}</div></div>`
+  const logo = th.logo && safeUrl(th.logo) ? `<img class="slide-logo pos-${th.logoPos}" src="${esc(safeUrl(th.logo))}" alt="">` : ''
+  const foot = th.footer || (th.numbers && pos.nr) ? `<div class="slide-foot"><span>${esc(th.footer)}</span>${th.numbers && pos.nr ? `<span class="slide-nr">${pos.nr}${pos.total ? ` / ${pos.total}` : ''}</span>` : ''}</div>` : ''
+  return `<div class="slide l-${esc(s.layout || 'text')}" style="${esc(themeStyle(th))}"><div class="slide-in">${inner}</div>${logo}${foot}</div>`
 }
 
 export function mount (ctx) {
   const { conn, work, cfg } = ctx
   const slides = conn.ydoc.getArray('slides')
+  const themeMap = conn.ydoc.getMap('theme')
+  let theme = normalizeTheme(themeMap.toJSON())
+  let tab = 'slide' // Seitenbereich: Folie oder Design
   work.classList.add('slides-work')
   work.innerHTML = `<nav class="rail" id="rail" aria-label="Folien"></nav>
     <div class="stage-wrap"><div class="stage" id="stage"></div></div>
@@ -49,7 +57,9 @@ export function mount (ctx) {
   let peers = []
   // Rückgängig/Wiederholen: nur eigene Änderungen (nicht die anderer Personen oder Agenten).
   // Jede Folien-Aktion (neu, duplizieren, löschen, verschieben, Auswahl) ist ein eigener Schritt.
-  const undo = new Y.UndoManager(slides, { captureTimeout: 600 })
+  const undo = new Y.UndoManager([slides, themeMap], { captureTimeout: 600 })
+  // Folie mit Design und Nummer (i = Position im Satz)
+  const rs = (s, i) => renderSlide(s, theme, { nr: i + 1, total: list().length })
   const step = () => undo.stopCapturing()
   const list = () => slides.toArray()
   const find = id => list().find(m => m.get('id') === id)
@@ -60,16 +70,45 @@ export function mount (ctx) {
     rail.innerHTML = list().map((m, i) => {
       const s = m.toJSON(); const p = byFocus.get(s.id)
       return `<button class="thumb${s.id === current ? ' on' : ''}${p ? ' peer' : ''}" data-id="${esc(s.id)}" draggable="true"${p ? ` style="--c:${esc(p.color)}" data-who="${esc(p.name)}"` : ''}>
-        <span class="nr">${i + 1}</span><div class="mini">${renderSlide(s)}</div></button>`
+        <span class="nr">${i + 1}</span><div class="mini">${rs(s, i)}</div></button>`
     }).join('') || '<p class="muted small" style="padding:8px">Noch keine Folien.</p>'
   }
   function renderStage () {
     const m = current && find(current)
-    stage.innerHTML = m ? renderSlide(m.toJSON()) : '<p class="muted">Keine Folie ausgewählt.</p>'
+    stage.innerHTML = m ? rs(m.toJSON(), list().indexOf(m)) : '<p class="muted">Keine Folie ausgewählt.</p>'
   }
+  const tabs = () => `<div class="seg" role="tablist"><button class="btn small${tab === 'slide' ? ' on' : ' ghost'}" data-tab="slide" role="tab" aria-selected="${tab === 'slide'}">Folie</button><button class="btn small${tab === 'design' ? ' on' : ' ghost'}" data-tab="design" role="tab" aria-selected="${tab === 'design'}" title="Design für alle Folien (wie ein Master)">Design</button></div>`
+  function renderDesign (force) {
+    const t = theme
+    if (!force && insp.dataset.id === '__design') {
+      for (const el of insp.querySelectorAll('[data-t]')) {
+        if (el === document.activeElement) continue
+        const v = t[el.dataset.t]
+        if (el.type === 'checkbox') el.checked = !!v; else if (el.value !== String(v ?? '')) el.value = v ?? ''
+      }
+      for (const b of insp.querySelectorAll('[data-preset]')) b.classList.toggle('on', b.dataset.preset === t.preset)
+      const w = insp.querySelector('[data-warn]'); if (w) w.innerHTML = warnHtml()
+      const lg = insp.querySelector('[data-logo]'); if (lg) lg.innerHTML = logoHtml()
+      return
+    }
+    insp.dataset.id = '__design'
+    insp.innerHTML = `${tabs()}
+      <p class="muted small">Gilt für alle Folien dieses Satzes, auch im Export (PowerPoint, PDF).</p>
+      <div class="presets">${Object.entries(PRESETS).map(([k, p]) => `<button class="preset${k === t.preset ? ' on' : ''}" data-preset="${k}" title="Vorlage ${esc(p.label)}"><span class="sw" style="background:${p.bg};color:${p.fg};font-family:${esc(FONTS[p.font].css)}"><b style="background:${p.titleBg};color:${p.titleFg}">Aa</b><i style="background:${p.accent}"></i></span>${esc(p.label)}</button>`).join('')}</div>
+      <div class="colors">${COLOR_FIELDS.map(([k, l]) => `<label class="color"><input type="color" data-t="${k}" value="${esc(t[k])}"><span>${esc(l)}</span></label>`).join('')}</div>
+      <div data-warn>${warnHtml()}</div>
+      <label>Schrift<select data-t="font">${Object.entries(FONTS).map(([k, f]) => `<option value="${k}"${k === t.font ? ' selected' : ''}>${esc(f.label)}</option>`).join('')}</select></label>
+      <div class="stack small"><b>Logo</b><div data-logo>${logoHtml()}</div>
+        <label>Position<select data-t="logoPos">${Object.entries(LOGO_POS).map(([k, l]) => `<option value="${k}"${k === t.logoPos ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label></div>
+      <label>Fußzeile<input data-t="footer" maxlength="80" placeholder="z. B. Name der Veranstaltung" value="${esc(t.footer)}"></label>
+      <label class="check"><input type="checkbox" data-t="numbers"${t.numbers ? ' checked' : ''}> Foliennummern</label>`
+  }
+  const warnHtml = () => { const w = contrastWarnings(theme); return w.length ? `<div class="warn small">⚠ Schwer lesbar: ${w.map(esc).join('; ')}</div>` : '' }
+  const logoHtml = () => `${theme.logo ? `<img class="logo-prev" src="${esc(safeUrl(theme.logo))}" alt="Logo"> <button class="btn ghost small" data-act="logo-del">Entfernen</button>` : ''}<label class="btn small upload">${theme.logo ? 'Anderes Logo …' : 'Logo hochladen …'}<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-upload="logo" hidden></label><span class="muted small" data-upstat></span>`
   function renderInspector (force) {
+    if (tab === 'design') return renderDesign(force)
     const m = current && find(current)
-    if (!m) { insp.innerHTML = ''; return }
+    if (!m) { insp.innerHTML = tabs(); insp.dataset.id = ''; return }
     const s = m.toJSON()
     // Felder, in denen gerade getippt wird, nicht überschreiben
     if (!force && insp.dataset.id === s.id) {
@@ -78,7 +117,7 @@ export function mount (ctx) {
     }
     insp.dataset.id = s.id
     const show = f => ({ body2: s.layout === 'two', image: s.layout === 'image' }[f] ?? true)
-    insp.innerHTML = `<label>Layout<select data-f="layout">${LAYOUTS.map(([v, l]) => `<option value="${v}"${v === s.layout ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+    insp.innerHTML = `${tabs()}<label>Layout<select data-f="layout">${LAYOUTS.map(([v, l]) => `<option value="${v}"${v === s.layout ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>${s.layout === 'number' ? 'Zahl' : s.layout === 'quote' ? 'Quelle' : 'Titel'}<input data-f="title" value="${esc(s.title)}"></label>
       <label>${s.layout === 'quote' ? 'Zitat' : s.layout === 'two' ? 'Linke Spalte' : s.layout === 'title' || s.layout === 'number' ? 'Untertitel' : 'Text (Markdown)'}<textarea data-f="body" rows="6">${esc(s.body)}</textarea></label>
       ${show('body2') ? `<label>Rechte Spalte<textarea data-f="body2" rows="6">${esc(s.body2)}</textarea></label>` : ''}
@@ -118,6 +157,14 @@ export function mount (ctx) {
     })
   }
   insp.addEventListener('input', e => {
+    const tk = e.target.dataset.t
+    if (tk) {
+      conn.ydoc.transact(() => {
+        themeMap.set(tk, e.target.type === 'checkbox' ? e.target.checked : e.target.value)
+        if (tk === 'font' || COLOR_FIELDS.some(([k]) => k === tk)) themeMap.set('preset', 'eigen') // eigene Farben/Schrift
+      })
+      return
+    }
     const f = e.target.dataset.f
     const m = current && find(current)
     if (!f || !m) return
@@ -125,6 +172,11 @@ export function mount (ctx) {
     if (f === 'layout') renderInspector(true)
   })
   insp.addEventListener('click', e => {
+    const tb = e.target.closest('[data-tab]')?.dataset.tab
+    if (tb) { tab = tb; renderInspector(true); return }
+    const pr = e.target.closest('[data-preset]')?.dataset.preset
+    if (pr) { step(); const n = applyPreset(themeMap.toJSON(), pr); conn.ydoc.transact(() => { for (const [k, v] of Object.entries(n)) themeMap.set(k, v) }); step(); return }
+    if (e.target.closest('[data-act]')?.dataset.act === 'logo-del') { themeMap.set('logo', ''); return }
     const act = e.target.closest('[data-act]')?.dataset.act
     const i = list().findIndex(m => m.get('id') === current)
     if (act === 'undo' || act === 'redo') { undo[act](); renderInspector(true); return }
@@ -142,7 +194,8 @@ export function mount (ctx) {
   // Bild hochladen: landet unter /media (inhaltsadressiert), die Folie bekommt die Adresse
   insp.addEventListener('change', async e => {
     if (!e.target.matches('[data-upload]')) return
-    const f = e.target.files?.[0]; const m = current && find(current)
+    const forLogo = e.target.dataset.upload === 'logo'
+    const f = e.target.files?.[0]; const m = forLogo ? themeMap : current && find(current)
     const st = insp.querySelector('[data-upstat]')
     if (!f || !m) return
     if (f.size > 8_000_000) { st.textContent = 'Das Bild ist größer als 8 MB.'; return }
@@ -151,7 +204,7 @@ export function mount (ctx) {
       const r = await api(cfg, `/d/${encodeURIComponent(cfg.docId)}/media`, { method: 'POST', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f })
       const j = await r.json()
       if (!r.ok) throw new Error(j.error || r.status)
-      step(); m.set('image', j.url); step(); st.textContent = ''; renderInspector(true)
+      step(); m.set(forLogo ? 'logo' : 'image', j.url); step(); st.textContent = ''; renderInspector(true)
     } catch (err) { st.textContent = 'Hochladen fehlgeschlagen: ' + err.message }
     e.target.value = ''
   })
@@ -178,7 +231,7 @@ export function mount (ctx) {
     const css = [...document.querySelectorAll('link[rel=stylesheet]')].map(l => `<link rel="stylesheet" href="${esc(l.href)}">`).join('')
     w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>${esc(cfg.title || 'Folien')}</title>${css}
       <style>@page{size:13.333in 7.5in;margin:0}html,body{margin:0;background:#fff}.pdf-page{width:13.333in;height:7.5in;break-after:page;overflow:hidden}.pdf-page .slide{width:100%;height:100%}.pdf-hint{font:14px system-ui;padding:12px;background:#fffbe6}@media print{.pdf-hint{display:none}}</style></head>
-      <body><div class="pdf-hint">Im Druckdialog „Als PDF sichern“ wählen. Hintergrundgrafiken einschalten, falls Farben fehlen.</div>${list().map(m => `<div class="pdf-page">${renderSlide(m.toJSON())}</div>`).join('')}</body></html>`)
+      <body><div class="pdf-hint">Im Druckdialog „Als PDF sichern“ wählen. Hintergrundgrafiken einschalten, falls Farben fehlen.</div>${list().map((m, j) => `<div class="pdf-page">${rs(m.toJSON(), j)}</div>`).join('')}</body></html>`)
     w.document.close()
     const ready = () => Promise.all([...w.document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r }))).then(() => w.document.fonts?.ready)
     w.addEventListener('load', () => ready().then(() => { w.focus(); w.print() }))
@@ -208,12 +261,12 @@ export function mount (ctx) {
       const n = list().length
       i = Math.max(0, Math.min(i, n - 1))
       const s = list()[i]?.toJSON()
-      ov.innerHTML = s ? `${renderSlide(s)}<div class="pnr">${i + 1} / ${n}</div>` : ''
+      ov.innerHTML = s ? `${rs(s, i)}<div class="pnr">${i + 1} / ${n}</div>` : ''
       if (pw && !pw.closed) {
         const nx = list()[i + 1]?.toJSON()
         const d = pw.document
-        d.getElementById('cur').innerHTML = s ? renderSlide(s) : ''
-        d.getElementById('next').innerHTML = nx ? renderSlide(nx) : '<p class="muted">Ende</p>'
+        d.getElementById('cur').innerHTML = s ? rs(s, i) : ''
+        d.getElementById('next').innerHTML = nx ? rs(nx, i + 1) : '<p class="muted">Ende</p>'
         d.getElementById('notes').innerHTML = s?.notes ? md(s.notes) : '<p class="muted">Keine Notizen.</p>'
         d.getElementById('pos').textContent = `${i + 1} / ${n}`
       }
@@ -227,7 +280,7 @@ export function mount (ctx) {
       if (e.key === 'Escape') close()
     }
     const close = () => {
-      document.removeEventListener('keydown', key); slides.unobserveDeep(show); clearInterval(tick); ov.remove()
+      document.removeEventListener('keydown', key); slides.unobserveDeep(show); themeMap.unobserve(show); clearInterval(tick); ov.remove()
       if (pw && !pw.closed) pw.close()
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
       const id = list()[i]?.get('id'); if (id) select(id)
@@ -235,6 +288,7 @@ export function mount (ctx) {
     ov.onclick = e => go(e.clientX > innerWidth / 3 ? 1 : -1)
     document.addEventListener('keydown', key)
     slides.observeDeep(show)
+    themeMap.observe(show)
     if (withPresenter) {
       pw = window.open('', 'collabhub-referent', 'width=1100,height=720')
       if (pw) {
@@ -269,7 +323,8 @@ export function mount (ctx) {
   ctx.tools.querySelector('#presenter')?.addEventListener('click', e => { e.target.closest('details')?.removeAttribute('open'); present(true) })
 
   slides.observeDeep(all)
-  conn.provider.on('sync', all)
+  themeMap.observe(() => { theme = normalizeTheme(themeMap.toJSON()); renderRail(); renderStage(); renderInspector() })
+  conn.provider.on('sync', () => { theme = normalizeTheme(themeMap.toJSON()); all() })
   ctx.onPresence(ps => {
     const next = ps.filter(p => !p.self && p.focus?.slide)
     if (JSON.stringify(next.map(p => [p.name, p.focus.slide])) !== JSON.stringify(peers.map(p => [p.name, p.focus.slide]))) { peers = next; renderRail() }
