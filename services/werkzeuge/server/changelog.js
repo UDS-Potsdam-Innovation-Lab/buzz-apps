@@ -4,6 +4,15 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Sicherer und stabiler',
+    punkte: [
+      ['behoben', 'Eine fehlerhafte Anfrage konnte den Server neu starten lassen. Das geht nicht mehr, und bei einem unerwarteten Fehler wird vorher alles gespeichert.'],
+      ['besser', 'Ist ein Huddle voll (6 Personen), sagt der Server das jetzt selbst, statt weitere Teilnehmende anzunehmen.'],
+      ['besser', 'Anmelde- und Zustimmungsseiten lassen sich nicht mehr in fremde Seiten einbetten. So kann niemand einen Klick auf „Erlauben“ unterschieben.'],
+      ['besser', 'Microsoft-Anmeldung: nur Konten aus freigegebenen Organisationen, fest an das Microsoft-Konto gebunden statt an die E-Mail-Adresse.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'PowerPoint mit Bildern und Notizen',
     medien: [{ hell: 'pptx-bilder-light.webp', dunkel: 'pptx-bilder-dark.webp', alt: 'Aus PowerPoint importierte Folie mit Bild, Bildunterschrift und Sprechernotiz.' }],
     punkte: [

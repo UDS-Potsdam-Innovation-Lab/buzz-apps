@@ -2,6 +2,8 @@
 // der Ton läuft direkt zwischen den Browsern.
 import crypto from 'node:crypto'
 
+export const MAX_JOINED = 6     // Mesh: mehr Teilnehmende verkraften die Browser nicht
+const MAX_CONNS = 40     // offene Verbindungen je Dokument (auch Zuschauende)
 const rooms = new Map() // docId -> Map(peerId -> { ws, person, joined, muted })
 
 const pub = (id, p) => ({ id, name: p.person.name, color: p.person.color, joined: p.joined, muted: p.muted })
@@ -12,6 +14,7 @@ const roster = room => [...room].map(([id, p]) => pub(id, p))
 export function handleHuddle (ws, docId, person) {
   if (!rooms.has(docId)) rooms.set(docId, new Map())
   const room = rooms.get(docId)
+  if (room.size >= MAX_CONNS) { send(ws, { type: 'full' }); return ws.close(1013, 'voll') }
   const id = crypto.randomBytes(6).toString('hex')
   const me = { ws, person, joined: false, muted: false }
   room.set(id, me)
@@ -20,7 +23,10 @@ export function handleHuddle (ws, docId, person) {
   ws.on('message', raw => {
     let m
     try { m = JSON.parse(String(raw)) } catch { return }
-    if (m.type === 'join' || m.type === 'leave') {
+    if (!m || typeof m !== 'object') return
+    if (m.type === 'join' && !me.joined && [...room.values()].filter(p => p.joined).length >= MAX_JOINED) {
+      send(ws, { type: 'full' })
+    } else if (m.type === 'join' || m.type === 'leave') {
       me.joined = m.type === 'join'
       if (me.joined) me.muted = false
       broadcast(room, { type: m.type, from: id }, id)

@@ -53,8 +53,12 @@ const MS = {
   tenant: process.env.MS_TENANT_ID || 'organizations',
   clientId: process.env.MS_CLIENT_ID,
   clientSecret: process.env.MS_CLIENT_SECRET,
-  domains: (process.env.ALLOWED_EMAIL_DOMAINS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+  domains: (process.env.ALLOWED_EMAIL_DOMAINS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+  // Erlaubte Entra-Tenants (IDs). Ohne Angabe: nur der Tenant aus MS_TENANT_ID, falls das eine konkrete ID ist.
+  tenants: (process.env.MS_ALLOWED_TENANTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
 }
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const allowedTenants = () => MS.tenants.length ? MS.tenants : (GUID.test(MS.tenant.toLowerCase()) ? [MS.tenant.toLowerCase()] : [])
 export const msEnabled = () => Boolean(MS.clientId && MS.clientSecret)
 const msPending = new Map() // state -> { verifier, next, expires }
 
@@ -62,6 +66,8 @@ export function msStart (next) {
   const state = secret()
   const verifier = secret()
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url')
+  for (const [k, v] of msPending) if (v.expires < now()) msPending.delete(k)
+  if (msPending.size > 10000) throw new Error('Zu viele Anmeldungen gleichzeitig, bitte gleich noch einmal.')
   msPending.set(state, { verifier, next, expires: now() + 10 * 60 * 1000 })
   const u = new URL(`https://login.microsoftonline.com/${MS.tenant}/oauth2/v2.0/authorize`)
   u.search = new URLSearchParams({
@@ -85,13 +91,27 @@ export async function msCallback ({ code, state }) {
   const t = await r.json()
   if (!t.id_token) throw new Error('Microsoft hat die Anmeldung abgelehnt.')
   // id_token kommt direkt vom Token-Endpunkt über TLS; für den Prototyp genügt das Auslesen.
-  const claims = JSON.parse(Buffer.from(t.id_token.split('.')[1], 'base64url').toString())
+  let claims
+  try { claims = JSON.parse(Buffer.from(String(t.id_token).split('.')[1] || '', 'base64url').toString()) } catch { throw new Error('Microsoft-Antwort unlesbar.') }
+  // Nur Konten aus freigegebenen Tenants: E-Mail und preferred_username kann man in einem fremden
+  // Tenant frei setzen („nOAuth“). Deshalb Tenant prüfen und das Konto an die feste Objekt-ID (tid/oid) binden.
+  const tid = String(claims.tid || '').toLowerCase()
+  const oid = String(claims.oid || '')
+  if (claims.aud !== MS.clientId || !tid || !oid) throw new Error('Microsoft-Antwort passt nicht zu dieser Anwendung.')
+  if (!allowedTenants().includes(tid)) throw new Error('Diese Organisation ist hier nicht freigeschaltet.')
+  const msId = `${tid}:${oid}`
   const email = (claims.email || claims.preferred_username || '').toLowerCase()
-  let who = email && personByEmail(email)
+  let who = Object.values(db().people).find(x => x.kind === 'human' && x.msId === msId)
   if (!who) {
-    const domain = email.split('@')[1]
-    if (!email || !MS.domains.includes(domain)) throw new Error(`${email || 'Dieses Konto'} ist hier noch nicht freigeschaltet.`)
-    who = createPerson({ name: claims.name || email, email })
+    who = email && personByEmail(email)
+    if (who?.msId) throw new Error('Dieses Konto ist schon mit einer anderen Microsoft-Anmeldung verknüpft.')
+    if (!who) {
+      const domain = email.split('@')[1]
+      if (!email || !MS.domains.includes(domain)) throw new Error(`${email || 'Dieses Konto'} ist hier noch nicht freigeschaltet.`)
+      who = createPerson({ name: claims.name || email, email })
+    }
+    who.msId = msId
+    save()
   }
   return { who, next: p.next }
 }

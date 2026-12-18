@@ -111,6 +111,7 @@ export function mountHuddle (ctx) {
     else if (m.type === 'roster') { peers = m.peers; render() }
     else if (m.type === 'leave') { hang(m.from); render() }
     else if (m.type === 'signal') { onSignal(m.from, m.data) }
+    else if (m.type === 'full') { if (joined) leave(); btn.title = 'Der Huddle ist voll' }
     else if (m.type === 'speaking') { if (m.on) speaking.add(m.from); else speaking.delete(m.from); render() }
   }
 

@@ -1,5 +1,6 @@
 import http from 'node:http'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import express from 'express'
 import cookieParser from 'cookie-parser'
 import { WebSocketServer } from 'ws'
@@ -29,6 +30,12 @@ app.use(cookieParser())
 app.use('/static/fonts', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() })
 app.use('/static', express.static(new URL('../dist', import.meta.url).pathname, { maxAge: '1h' }))
 app.get('/healthz', (_, res) => res.json({ ok: true }))
+// Seiten dürfen nicht in fremde Rahmen (Clickjacking, z. B. auf der OAuth-Zustimmung).
+// Bilder unter /media bleiben einbettbar (MCP App).
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/media/')) res.set({ 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'", 'Referrer-Policy': 'strict-origin-when-cross-origin' })
+  next()
+})
 app.get('/media/:file', mediaRoute)
 
 // Alte Adresse (direkt auf den Ursprung): Seiten im Browser auf die öffentliche Adresse umleiten.
@@ -60,6 +67,14 @@ const needLogin = (req, res, next) => {
   req.person = auth.currentPerson(req)
   if (req.person && req.person.kind === 'human') return next()
   res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`)
+}
+// SETUP_TOKEN in konstanter Zeit vergleichen
+const setupTokenOk = t => {
+  const want = process.env.SETUP_TOKEN
+  if (!want || typeof t !== 'string' || !t) return false
+  const a = crypto.createHash('sha256').update(t).digest()
+  const b = crypto.createHash('sha256').update(want).digest()
+  return crypto.timingSafeEqual(a, b)
 }
 const safeNext = n => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : '/')
 
@@ -112,7 +127,7 @@ app.get('/setup', (req, res) => {
   res.send(pages.setup({ token: String(req.query.token || '') }))
 })
 app.post('/setup', form, sameOrigin, (req, res) => {
-  if (humans().length || !process.env.SETUP_TOKEN || req.body.token !== process.env.SETUP_TOKEN) return res.status(403).send(pages.message('Nicht erlaubt', 'Einrichtung ist abgeschlossen oder der Schlüssel stimmt nicht.'))
+  if (humans().length || !setupTokenOk(req.body.token)) return res.status(403).send(pages.message('Nicht erlaubt', 'Einrichtung ist abgeschlossen oder der Schlüssel stimmt nicht.'))
   const p = createPerson({ name: req.body.name, email: req.body.email, admin: true })
   auth.startSession(res, p.id)
   res.redirect('/')
@@ -121,7 +136,7 @@ app.post('/setup', form, sameOrigin, (req, res) => {
 // Notzugang: neuer Login-Link für die Admin-Person, nur mit SETUP_TOKEN (wenn ein Link verbraucht oder abgelaufen ist)
 app.post('/admin/login-link', (req, res) => {
   const tok = req.get('authorization')?.replace(/^Bearer /, '')
-  if (!process.env.SETUP_TOKEN || !tok || tok !== process.env.SETUP_TOKEN) return res.status(403).json({ error: 'Nicht erlaubt' })
+  if (!setupTokenOk(tok)) return res.status(403).json({ error: 'Nicht erlaubt' })
   const p = humans().find(h => h.admin)
   if (!p) return res.status(404).json({ error: 'Keine Admin-Person' })
   res.json({ link: auth.createLoginLink(p.id), name: p.name })
@@ -345,6 +360,7 @@ app.post('/api/llm', cors, textJson, async (req, res) => {
   const used = (llmUse.get(key) || 0) + 1
   if (used > Number(process.env.LLM_PER_HOUR || 30)) return res.status(429).json({ error: 'Zu viele KI-Aufrufe in dieser Stunde.' })
   llmUse.set(key, used)
+  for (const k of llmUse.keys()) if (!k.endsWith(`:${hour}`)) llmUse.delete(k)
   audit.log(a.who, { tool: 'llm', doc: a.meta.id, via: 'app', who: req.query.t ? 'both' : 'human' })
   const messages = Array.isArray(b.messages) ? b.messages.slice(-20) : [{ role: 'user', content: String(b.prompt || '').slice(0, 20000) }]
   try {
@@ -411,20 +427,33 @@ app.delete('/mcp', bearer, noSession)
 const server = http.createServer(app)
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 })
 const hwss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 })
+// Cookie-Kopf robust lesen: kaputte Kodierung (z. B. „%E0“) darf den Server nicht abstürzen lassen
+const safeDecode = s => { try { return decodeURIComponent(s) } catch { return s } }
+const parseCookies = h => Object.fromEntries(String(h || '').split(';').map(c => {
+  const i = c.indexOf('=')
+  return i < 0 ? [] : [c.slice(0, i).trim(), safeDecode(c.slice(i + 1).trim())]
+}).filter(p => p.length === 2))
+const reject = socket => { try { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n') } catch {} socket.destroy() }
 server.on('upgrade', (req, socket, head) => {
+  try { upgrade(req, socket, head) } catch (e) { console.error('upgrade', e.message); reject(socket) }
+})
+function upgrade (req, socket, head) {
   const m = /^\/(ws|huddle)\/([a-f0-9]+)(?:\?.*)?$/.exec(req.url || '')
-  const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=').map(decodeURIComponent)).filter(p => p.length === 2))
+  const cookies = parseCookies(req.headers.cookie)
   const meta = m && docs.getMeta(m[2])
-  const token = new URL(req.url, URL_).searchParams.get('t')
+  const token = m ? new URL(req.url, URL_).searchParams.get('t') : null
   const origin = req.headers.origin
   // Mit Einbett-Schlüssel (MCP App) von jedem Ursprung, mit Cookie nur vom eigenen
   const who = token ? (meta && auth.embedPerson(token, meta.id)) : (origin && origin !== new URL(URL_).origin ? null : auth.sessionPerson(cookies.wk_session))
-  if (!who || !meta || !docs.canAccess(who, meta)) {
-    socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
-    return socket.destroy()
-  }
+  if (!who || !meta || !docs.canAccess(who, meta)) return reject(socket)
   if (m[1] === 'huddle') return hwss.handleUpgrade(req, socket, head, ws => handleHuddle(ws, meta.id, who))
   wss.handleUpgrade(req, socket, head, ws => docs.handleConnection(ws, meta.id, who))
-})
+}
 server.listen(PORT, () => console.log(`KI-CollabHub auf ${URL_} (Port ${PORT})`))
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { docs.persistAll(); flush(); process.exit(0) })
+// Letzte Rettung: bei einem unerwarteten Fehler erst alles speichern, dann neu starten lassen
+process.on('uncaughtException', e => {
+  console.error('Unerwarteter Fehler:', e)
+  try { docs.persistAll(); flush() } catch {}
+  process.exit(1)
+})

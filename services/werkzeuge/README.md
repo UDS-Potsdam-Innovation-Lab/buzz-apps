@@ -17,6 +17,7 @@ MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdo
 | `SETUP_TOKEN` | Schlüssel für die Ersteinrichtung unter `/setup?token=…` (erste Person wird Admin) |
 | `DATA_DIR` | Datenordner (Standard `/data`, als Volume einbinden) |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID` | optional: Entra-App für die Microsoft-Anmeldung, Redirect-URI `<PUBLIC_URL>/login/microsoft/callback` |
+| `MS_ALLOWED_TENANTS` | optional: erlaubte Entra-Tenant-IDs (kommagetrennt). Ohne Angabe gilt nur `MS_TENANT_ID`, wenn das eine Tenant-ID ist; sonst ist die Microsoft-Anmeldung gesperrt. Konten werden an die feste Microsoft-ID gebunden, nicht an die E-Mail. |
 | `ANTHROPIC_API_KEY`, `LLM_MODEL`, `LLM_PER_HOUR` | optional: KI-Aufrufe aus Apps über das Gateway |
 | `ALLOWED_EMAIL_DOMAINS` | optional: Domains, deren Microsoft-Konten automatisch angelegt werden (kommagetrennt) |
 
