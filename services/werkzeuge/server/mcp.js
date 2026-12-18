@@ -9,6 +9,7 @@ import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
+import { saveMedia } from './media.js'
 import { chartData, pivotTable, pivotText, cleanView, CHART_TYPES, AGGREGATES, MAX_VIEWS } from '../shared/analysis.js'
 import { APP_BASE, APP_GUIDE } from '../shared/app-guide.js'
 
@@ -321,10 +322,10 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     return ok({ titel: meta.title, pptx: `${PUBLIC_URL}/d/${id}/export.pptx`, hinweis: 'Sprechernotizen sind im Export noch nicht enthalten.' })
   })
 
-  tool('import_slides', 'Folien aus einer PowerPoint-Datei (pptx, Base64) anlegen: Titel, Texte, Stichpunkte und Sprechernotizen werden zu Folien. Bilder werden nicht übernommen.', {
+  tool('import_slides', 'Folien aus einer PowerPoint-Datei (pptx, Base64) anlegen: Titel, Texte, Stichpunkte, Sprechernotizen und Bilder (eins je Folie, als Folie „Bild“) werden übernommen.', {
     title: z.string(), base64: z.string().max(40_000_000)
   }, async ({ title, base64 }) => {
-    const d = slidesio.fromPptx(Buffer.from(base64, 'base64'))
+    const d = slidesio.fromPptx(Buffer.from(base64, 'base64'), { saveImage: saveMedia })
     if (!d.slides.length) return fail('Keine Folien gefunden.')
     const meta = docs.createDoc(actor, title, JSON.stringify(d.slides), 'slides')
     return opened(meta, JSON.stringify({ id: meta.id, art: 'slides', link: link(meta.id), folien: d.slides.length, hinweise: d.notes }, null, 2))

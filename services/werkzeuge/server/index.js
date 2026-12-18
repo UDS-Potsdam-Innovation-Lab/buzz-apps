@@ -14,6 +14,7 @@ import * as kv from './kv.js'
 import * as pages from './pages.js'
 import * as audit from './audit.js'
 import * as sheetio from './sheetio.js'
+import { saveMedia, mediaRoute } from './media.js'
 import * as slidesio from './slidesio.js'
 import { handleHuddle } from './huddle.js'
 import { APP_BASE } from '../shared/app-guide.js'
@@ -28,6 +29,7 @@ app.use(cookieParser())
 app.use('/static/fonts', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() })
 app.use('/static', express.static(new URL('../dist', import.meta.url).pathname, { maxAge: '1h' }))
 app.get('/healthz', (_, res) => res.json({ ok: true }))
+app.get('/media/:file', mediaRoute)
 
 // Alte Adresse (direkt auf den Ursprung): Seiten im Browser auf die öffentliche Adresse umleiten.
 // Sonst fehlen dort Anmeldung und Live-Verbindung (Cookies gelten nur für die öffentliche Adresse).
@@ -241,7 +243,7 @@ app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit
   if (!/\.(xlsx|xlsm|xls|ods|csv|tsv|pptx)$/i.test(filename)) return res.status(400).json({ error: 'Bitte eine Datei .xlsx, .xls, .ods, .csv oder .pptx wählen.' })
   if (/\.pptx$/i.test(filename)) {
     let d
-    try { d = slidesio.fromPptx(req.body) } catch { return res.status(400).json({ error: 'Die PowerPoint-Datei ließ sich nicht lesen.' }) }
+    try { d = slidesio.fromPptx(req.body, { saveImage: saveMedia }) } catch { return res.status(400).json({ error: 'Die PowerPoint-Datei ließ sich nicht lesen.' }) }
     if (!d.slides.length) return res.status(400).json({ error: 'Keine Folien gefunden.' })
     const m = docs.createDoc(req.person, filename.replace(/\.[^.]+$/, '') || 'Import', JSON.stringify(d.slides), 'slides')
     audit.log(req.person, { tool: 'import', doc: m.id, via: 'web', note: filename })

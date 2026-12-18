@@ -9,7 +9,8 @@ export const LAYOUTS = [
   ['quote', 'Zitat'], ['number', 'Große Zahl'], ['image', 'Bild']
 ]
 const md = s => DOMPurify.sanitize(marked.parse(String(s || '')))
-const safeUrl = u => (/^https:\/\//.test(u || '') ? u : '')
+// https-Bilder; dazu eigene Medien beim lokalen Testen (http://localhost/media/…)
+const safeUrl = u => (/^https:\/\/|^http:\/\/localhost(:\d+)?\/media\//.test(u || '') ? u : '')
 
 export function renderSlide (s) {
   const t = `<h2>${esc(s.title)}</h2>`

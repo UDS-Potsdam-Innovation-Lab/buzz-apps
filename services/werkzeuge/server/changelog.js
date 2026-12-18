@@ -4,6 +4,14 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'PowerPoint mit Bildern und Notizen',
+    medien: [{ hell: 'pptx-bilder-light.webp', dunkel: 'pptx-bilder-dark.webp', alt: 'Aus PowerPoint importierte Folie mit Bild, Bildunterschrift und Sprechernotiz.' }],
+    punkte: [
+      ['neu', 'Beim PowerPoint-Import kommen Bilder mit: Eine Folie mit Bild und wenig Text wird zur Folie „Bild“, der Text zur Bildunterschrift.'],
+      ['neu', 'Beim PowerPoint-Export stehen die Sprechernotizen jetzt in der Datei und erscheinen in PowerPoint und Keynote unter der Folie.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Diagramme und Pivot-Tabellen',
     medien: [{ hell: 'diagramme-light.mp4', dunkel: 'diagramme-dark.mp4', alt: 'Bereich markieren, „+ Diagramm“ wählen, speichern – ändert sich eine Zahl, wächst der Balken mit.' }],
     punkte: [

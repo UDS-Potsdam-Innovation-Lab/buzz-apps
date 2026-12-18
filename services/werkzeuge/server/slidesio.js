@@ -2,8 +2,9 @@
 // Export: PPTX-Renderer aus Cloudflare OS (Apache-2.0, server/vendor/cf-pptx.js), unsere Layouts als Blöcke.
 // Import: wie in nod (n8n, Apache-2.0) die pptx entpacken und Texte je Platzhalter lesen.
 import { Readable } from 'node:stream'
-import { unzipSync, strFromU8 } from 'fflate'
+import { unzipSync, zipSync, strFromU8, strToU8 } from 'fflate'
 import { deckToPptx } from './vendor/cf-pptx.js'
+import { localMedia } from './media.js'
 
 const W = 1200; const M = 80
 const ACCENT = '#3fb68b'
@@ -22,6 +23,8 @@ function plain (md = '') {
 const isList = md => String(md || '').split('\n').filter(l => l.trim()).every(l => /^\s*([-*+]|\d+[.)])\s+/.test(l))
 
 async function imageData (url) {
+  const own = localMedia(url)
+  if (own) return /^image\/(png|jpeg)$/.test(own.type) ? `data:${own.type};base64,${own.data.toString('base64')}` : null
   if (!/^https:\/\//i.test(url || '')) return null
   try {
     const ctl = AbortSignal.timeout(6000)
@@ -65,7 +68,58 @@ async function slideBlocks (s) {
 export async function toPptx (slides) {
   const bg = { title: '#151515', section: '#7ddcbc' }
   const deck = { slides: await Promise.all((slides.length ? slides : [{ layout: 'title', title: '' }]).map(async s => ({ background: { color: bg[s.layout] || '#ffffff', inset: false }, blocks: await slideBlocks(s) }))) }
-  return Readable.fromWeb(deckToPptx(deck))
+  const list = slides.length ? slides : [{ layout: 'title', title: '' }]
+  if (!list.some(s => String(s.notes || '').trim())) return Readable.fromWeb(deckToPptx(deck))
+  const buf = Buffer.from(await new Response(deckToPptx(deck)).arrayBuffer())
+  return Readable.from([withNotes(buf, list.map(s => plain(s.notes || '')))])
+}
+
+// ---------- Sprechernotizen ----------
+// Der Renderer aus Cloudflare OS schreibt keine Notizen. Wir ergänzen sie im Zip nach OOXML:
+// Notizenmaster (mit eigenem Theme), je Folie eine notesSlide, Verweise in presentation.xml und den Folien.
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+const CT = 'application/vnd.openxmlformats-officedocument.presentationml'
+const xesc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const rels = items => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.map(([id, type, target]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`
+const sp = (id, name, type, idx, x, y, cx, cy, body = '') => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name}"/><p:cNvSpPr><a:spLocks noGrp="1"${type === 'sldImg' ? ' noRot="1" noChangeAspect="1"' : ''}/></p:cNvSpPr><p:nvPr><p:ph type="${type}"${idx != null ? ` idx="${idx}"` : ''}/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${type === 'sldImg' ? '<a:noFill/><a:ln w="12700"><a:solidFill><a:prstClr val="black"/></a:solidFill></a:ln>' : ''}</p:spPr>${type === 'sldImg' ? '' : `<p:txBody><a:bodyPr/><a:lstStyle/>${body || '<a:p><a:endParaRPr lang="de-DE"/></a:p>'}</p:txBody>`}</p:sp>`
+const tree = shapes => `<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes}</p:spTree></p:cSld>`
+const NOTES_MASTER = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notesMaster ${NS}>${tree(sp(2, 'Folienbild', 'sldImg', 2, 381000, 685800, 6096000, 3429000) + sp(3, 'Notizen', 'body', 3, 685800, 4343400, 5486400, 4114800))}<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/></p:notesMaster>`
+const notesSlide = text => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes ${NS}>${tree(sp(2, 'Folienbild', 'sldImg', 2, 381000, 685800, 6096000, 3429000) + sp(3, 'Notizen', 'body', 3, 685800, 4343400, 5486400, 4114800, text.split('\n').map(l => `<a:p><a:r><a:rPr lang="de-DE" dirty="0"/><a:t>${xesc(l)}</a:t></a:r></a:p>`).join('')))}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`
+
+export function withNotes (buf, notes) {
+  const files = unzipSync(new Uint8Array(buf))
+  const str = n => strFromU8(files[n])
+  const put = (n, t) => { files[n] = strToU8(t) }
+  // Folien in der Reihenfolge von presentation.xml
+  const presRels = str('ppt/_rels/presentation.xml.rels')
+  const relMap = Object.fromEntries([...presRels.matchAll(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g)].map(m => [m[1], m[2]]))
+  const order = [...str('ppt/presentation.xml').matchAll(/<p:sldId [^>]*r:id="([^"]+)"/g)].map(m => relMap[m[1]])
+  const ids = Object.keys(relMap).map(k => Number(k.replace(/\D/g, '')) || 0)
+  const nmId = `rId${Math.max(0, ...ids) + 1}`
+  files['ppt/theme/theme2.xml'] = files['ppt/theme/theme1.xml']
+  put('ppt/notesMasters/notesMaster1.xml', NOTES_MASTER)
+  put('ppt/notesMasters/_rels/notesMaster1.xml.rels', rels([['rId1', 'theme', '../theme/theme2.xml']]))
+  put('ppt/_rels/presentation.xml.rels', presRels.replace('</Relationships>', `<Relationship Id="${nmId}" Type="${REL}/notesMaster" Target="notesMasters/notesMaster1.xml"/></Relationships>`))
+  put('ppt/presentation.xml', str('ppt/presentation.xml').replace('</p:sldMasterIdLst>', `</p:sldMasterIdLst><p:notesMasterIdLst><p:notesMasterId r:id="${nmId}"/></p:notesMasterIdLst>`))
+  let types = str('[Content_Types].xml').replace('</Types>', `<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="${CT}.notesMaster+xml"/><Override PartName="/ppt/theme/theme2.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>`)
+  order.forEach((target, i) => {
+    const text = String(notes[i] || '').trim()
+    if (!text) return
+    const slideFile = target.replace(/^.*\//, '')
+    const n = i + 1
+    put(`ppt/notesSlides/notesSlide${n}.xml`, notesSlide(text))
+    put(`ppt/notesSlides/_rels/notesSlide${n}.xml.rels`, rels([['rId1', 'notesMaster', '../notesMasters/notesMaster1.xml'], ['rId2', 'slide', `../slides/${slideFile}`]]))
+    const relPath = `ppt/slides/_rels/${slideFile}.rels`
+    const sr = str(relPath)
+    const next = Math.max(0, ...[...sr.matchAll(/Id="rId(\d+)"/g)].map(m => +m[1])) + 1
+    put(relPath, sr.replace('</Relationships>', `<Relationship Id="rId${next}" Type="${REL}/notesSlide" Target="../notesSlides/notesSlide${n}.xml"/></Relationships>`))
+    types = types.replace('</Types>', `<Override PartName="/ppt/notesSlides/notesSlide${n}.xml" ContentType="${CT}.notesSlide+xml"/></Types>`)
+  })
+  put('[Content_Types].xml', types)
+  // [Content_Types].xml muss vorn stehen
+  const ordered = { '[Content_Types].xml': files['[Content_Types].xml'], ...files }
+  return Buffer.from(zipSync(ordered, { level: 6 }))
 }
 
 // ---------- Import ----------
@@ -96,17 +150,28 @@ function shapes (xml) {
 }
 const asMd = (paras, bullets) => paras.map(p => (bullets && !p.noBullet) || p.marked ? `${'  '.repeat(p.lvl)}- ${p.text}` : p.text).join('\n')
 
-export function fromPptx (buf) {
-  const files = unzipSync(new Uint8Array(buf), { filter: f => /^ppt\/(presentation\.xml|_rels\/presentation\.xml\.rels|slides\/slide\d+\.xml|slides\/_rels\/slide\d+\.xml\.rels|notesSlides\/notesSlide\d+\.xml)$/.test(f.name) })
+// saveImage(bytes, ext) -> URL (optional): übernimmt das erste Bild einer Folie als Folie „Bild“.
+export function fromPptx (buf, { saveImage } = {}) {
+  const files = unzipSync(new Uint8Array(buf), { filter: f => /^ppt\/(presentation\.xml|_rels\/presentation\.xml\.rels|slides\/slide\d+\.xml|slides\/_rels\/slide\d+\.xml\.rels|notesSlides\/notesSlide\d+\.xml)$/.test(f.name) || (!!saveImage && /^ppt\/media\/[^/]+\.(png|jpe?g|gif)$/i.test(f.name) && f.originalSize < 8_000_000) })
   const read = n => files[n] ? strFromU8(files[n]) : ''
   const rels = Object.fromEntries([...read('ppt/_rels/presentation.xml.rels').matchAll(/<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g)].map(m => [m[1], m[2]]))
   const order = [...read('ppt/presentation.xml').matchAll(/<p:sldId\b[^>]*r:id="([^"]+)"/g)].map(m => 'ppt/' + rels[m[1]].replace(/^\/?ppt\//, '').replace(/^\.\.\//, ''))
   const notes = []
-  let images = 0
+  let images = 0; let taken = 0
   const slides = order.map(path => {
     const xml = read(path)
-    images += (xml.match(/<p:pic>/g) || []).length
     const relXml = read(path.replace('slides/', 'slides/_rels/') + '.rels')
+    const pics = xml.match(/<p:pic>[\s\S]*?<\/p:pic>/g) || []
+    images += pics.length
+    // Erstes Bild der Folie (r:embed -> ../media/imageN.ext)
+    let picUrl = null
+    if (saveImage && pics.length) {
+      const rid = (/r:embed="([^"]+)"/.exec(pics[0]) || [])[1]
+      const target = rid && (new RegExp(`Id="${rid}"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="${rid}"`).exec(relXml) || [])
+      const t = target && (target[1] || target[2])
+      const name = t && 'ppt/media/' + t.replace(/^.*\/media\//, '')
+      if (name && files[name]) picUrl = saveImage(Buffer.from(files[name]), name.split('.').pop())
+    }
     const notesPath = (/Target="\.\.\/notesSlides\/(notesSlide\d+\.xml)"/.exec(relXml) || [])[1]
     const noteText = notesPath ? shapes(read('ppt/notesSlides/' + notesPath)).filter(s => s.type === 'body').map(s => s.paras.map(p => p.text).join('\n')).join('\n') : ''
     const sh = shapes(xml)
@@ -115,6 +180,11 @@ export function fromPptx (buf) {
     const bodies = sh.filter(s => s !== titleSh && s !== sub && s.type !== 'sldNum' && s.type !== 'dt' && s.type !== 'ftr').sort((a, b) => a.x - b.x || a.y - b.y)
     const title = titleSh ? titleSh.paras.map(p => p.text).join(' ') : ''
     const base = { title, notes: noteText }
+    // Folie mit Bild und wenig Text -> Layout „Bild“, Text wird Bildunterschrift
+    if (picUrl && titleSh?.type !== 'ctrTitle') {
+      const caption = [sub, ...bodies].filter(Boolean).flatMap(b => b.paras.map(p => p.text)).join(' ')
+      if (caption.length <= 240) { taken++; return { ...base, layout: 'image', image: picUrl, body: caption } }
+    }
     if (titleSh?.type === 'ctrTitle' || (sub && !bodies.length)) return { ...base, layout: 'title', body: sub ? asMd(sub.paras, false) : '' }
     // Zwei Textblöcke nebeneinander (ähnliche Höhe, deutlich versetzt) -> zwei Spalten
     if (bodies.length === 2 && Math.abs(bodies[0].y - bodies[1].y) < 400000 && Math.abs(bodies[0].x - bodies[1].x) > 3000000) return { ...base, layout: 'two', body: asMd(bodies[0].paras, false), body2: asMd(bodies[1].paras, false) }
@@ -124,6 +194,7 @@ export function fromPptx (buf) {
     const all = bodies.flatMap(b => b.paras)
     return { ...base, layout: 'text', body: asMd(all, all.length > 1 && bodies.some(b => b.type)) }
   })
-  if (images) notes.push(`${images} Bild(er) wurden nicht übernommen; Bilder bitte als Folie „Bild“ mit https-Adresse einfügen.`)
+  if (taken) notes.push(`${taken} Bild(er) als Folie „Bild“ übernommen.`)
+  if (images > taken) notes.push(`${images - taken} Bild(er) wurden nicht übernommen (nur ein Bild je Folie, und nur auf Folien mit wenig Text).`)
   return { slides, notes }
 }
