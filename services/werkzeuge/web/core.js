@@ -2,6 +2,12 @@
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 
+// localStorage ist in abgeschotteten iframes (MCP App) gesperrt: dann nur im Speicher
+const mem = new Map()
+export const store = {
+  get: k => { try { return localStorage.getItem(k) } catch { return mem.get(k) ?? null } },
+  set: (k, v) => { try { localStorage.setItem(k, v) } catch { mem.set(k, v) } }
+}
 export const $ = (s, el = document) => el.querySelector(s)
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 export const when = t => new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
@@ -207,10 +213,10 @@ export function shell (root, cfg, conn, { views } = {}) {
   if (views) {
     const narrow = matchMedia('(max-width: 760px)')
     const key = `wk.view.${cfg.kind}`
-    let mode = localStorage.getItem(key) || views[1]?.[0] || views[0][0]
+    let mode = store.get(key) || views[1]?.[0] || views[0][0]
     const set = v => {
       mode = v
-      localStorage.setItem(key, v)
+      store.set(key, v)
       const eff = narrow.matches && v === 'split' ? views[0][0] : v
       work.dataset.view = eff
       for (const b of app.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === v)

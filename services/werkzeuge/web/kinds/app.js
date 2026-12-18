@@ -5,7 +5,7 @@ import { html } from '@codemirror/lang-html'
 import { EditorState } from '@codemirror/state'
 import { yCollab } from 'y-codemirror.next'
 import { editorTheme } from './text.js'
-import { api, esc } from '../core.js'
+import { api, esc, store } from '../core.js'
 
 export const VIEWS = [['code', 'Code'], ['split', 'Beides'], ['run', 'App']]
 const READ_ONLY = new Set(['whoami', 'list', 'read', 'history'])
@@ -78,9 +78,9 @@ export function mount (ctx) {
   const consentKey = () => `wk.consent.${cfg.docId}`
   async function consent (tools) {
     const want = [...tools].sort().join(',')
-    if (localStorage.getItem(consentKey()) === want) return true
+    if (store.get(consentKey()) === want) return true
     const okd = await ask(`<b>Diese App möchte Werkzeuge in deinem Namen nutzen:</b> ${tools.map(t => `<code>${esc(t)}</code>`).join(' ')}<br><span class="muted small">Lesen geht danach ohne Rückfrage; jede Änderung bestätigst du einzeln.</span>`)
-    if (okd) localStorage.setItem(consentKey(), want)
+    if (okd) store.set(consentKey(), want)
     return okd
   }
 
