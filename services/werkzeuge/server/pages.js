@@ -7,7 +7,9 @@ import { paginate } from '../shared/page.js'
 import { heroArt, kindArt, emptyArt, plugArt, whoArt } from '../shared/art.js'
 
 // Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
+// Version im Kopf: Git-Commit des Deploys (Coolify gibt SOURCE_COMMIT mit), sonst Hash der gebauten Dateien
 const V = (() => { try { const h = crypto.createHash('sha1'); for (const f of ['app.css', 'editor.js']) h.update(fs.readFileSync(new URL('../dist/' + f, import.meta.url))); return h.digest('hex').slice(0, 10) } catch { return String(Date.now()) } })()
+export const VERSION = (/^[0-9a-f]{7,40}$/i.test(process.env.SOURCE_COMMIT || '') ? process.env.SOURCE_COMMIT : V).slice(0, 7)
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const json = o => JSON.stringify(o).replace(/</g, '\\u003c')
@@ -16,7 +18,7 @@ const initials = n => esc(String(n || '?').split(/\s+/).map(w => w[0]).join('').
 const avatar = (p, extra = '') => `<span class="av${p.kind === 'agent' ? ' agent' : ''}" style="--c:${esc(p.color || '#64748b')}" title="${esc(p.name)}${p.kind === 'agent' ? ' (Agent)' : ''}"${extra}>${p.kind === 'agent' ? '✦' : initials(p.name)}</span>`
 
 export const FEEDBACK_URL = 'https://github.com/UDS-Potsdam-Innovation-Lab/buzz-apps/issues/new'
-const footer = () => `<footer class="foot"><span class="muted small">KI-CollabHub · Prototyp</span><a class="btn ghost small" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Fehler oder Idee melden ↗</a></footer>`
+const footer = () => `<footer class="foot"><span class="muted small">KI-CollabHub · Beta · Version ${VERSION}</span><a class="btn ghost small" href="${FEEDBACK_URL}" target="_blank" rel="noopener">Fehler oder Idee melden ↗</a></footer>`
 const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} · KI-CollabHub</title><link rel="stylesheet" href="/static/app.css?v=${V}">
@@ -24,7 +26,7 @@ const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype
 </head><body class="${bodyClass}">${body}${bodyClass.includes('full') ? '' : footer()}${script}</body></html>`
 
 const top = (me, extra = '') => `<header class="top">
-  <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow">Prototyp</span></a>
+  <a class="brand" href="/"><span class="logo">K</span> KI-CollabHub <span class="badge hide-narrow" title="Version ${VERSION}">Beta · ${VERSION}</span></a>
   <div class="spacer"></div>${extra}
   <a class="btn ghost small" href="/neu">Neu</a>
   <a class="btn ghost small" href="/hilfe"><span class="hide-narrow">Einbinden &amp; </span>Hilfe</a>

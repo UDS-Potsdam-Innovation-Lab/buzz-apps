@@ -4,6 +4,12 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Beta mit Versionsnummer',
+    punkte: [
+      ['besser', 'Im Kopf steht jetzt „Beta“ statt „Prototyp“, dazu die Version (die ersten Zeichen des Commits). Bei einer Fehlermeldung hilft es, sie mit anzugeben.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Folien: Tabelle, Diagramm, Karten und Zeitstrahl',
     medien: [{ hell: 'layouts-light.webp', dunkel: 'layouts-dark.webp', alt: 'Vier neue Folien-Layouts: Säulendiagramm mit zwei Reihen, Tabelle, drei Karten nebeneinander und ein Zeitstrahl mit drei Schritten.' }],
     punkte: [

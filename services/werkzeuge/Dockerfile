@@ -9,6 +9,9 @@ RUN node build.mjs && npm prune --omit=dev
 
 FROM node:22-alpine
 WORKDIR /app
+# Coolify übergibt den Commit als Build-Argument; im Kopf als Version sichtbar
+ARG SOURCE_COMMIT=
+ENV SOURCE_COMMIT=$SOURCE_COMMIT
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
