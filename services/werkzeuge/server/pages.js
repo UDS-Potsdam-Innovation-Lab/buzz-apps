@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { PUBLIC_URL } from './auth.js'
 import { CHANGELOG } from './changelog.js'
+import { paginate } from '../shared/page.js'
 import { heroArt, kindArt, emptyArt, plugArt, whoArt } from '../shared/art.js'
 
 // Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
@@ -70,13 +71,25 @@ export const consent = ({ me, reqId, client }) => layout('Zugriff erlauben', `${
   <p class="muted small">Du kannst den Zugriff jederzeit in der Übersicht unter „Agenten verbinden“ entziehen.</p>
 </form></main>`)
 
-export function home ({ me, docs, grants, people, ms, newKey, newLink, activity = [] }) {
-  const KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
-  const tiles = docs.map(d => { const k = KIND[d.kind] || KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}" data-own="${d.owner === me.id ? 'mine' : 'shared'}">
+const PAGE = 24
+const HOME_KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
+const tile = (d, me) => { const k = HOME_KIND[d.kind] || HOME_KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}" data-own="${d.owner === me.id ? 'mine' : 'shared'}">
       <div class="tile-top"><span class="tile-art" title="${k[1]}">${kindArt(d.kind || 'text', 40)}</span><span class="badge">${k[1]}</span></div>
       <div class="tile-title">${esc(d.title)}</div>
       <div class="muted small">${esc(d.ownerName)} · ${when(d.updated)}${d.team ? ' · für alle' : ''}</div>
-      <div class="avs">${d.here.map(u => avatar(u)).join('')}</div></a>` }).join('')
+      <div class="avs">${(d.here || []).map(u => avatar(u)).join('')}</div></a>` }
+
+// Eine Seite Kacheln, gefiltert nach own (mine|shared) und kind. Für die Übersicht und GET /api/docs.
+export function tilePage ({ me, docs, own = '', kind = '', cursor, limit = PAGE }) {
+  const list = docs.filter(d => (!own || (own === 'mine') === (d.owner === me.id)) && (!kind || (d.kind || 'text') === kind))
+  const page = paginate(list, { limit, cursor })
+  return { html: page.items.map(d => tile(d, me)).join(''), next: page.next, total: page.total }
+}
+
+export function home ({ me, docs, grants, people, ms, newKey, newLink, activity = [] }) {
+  const mine = docs.filter(d => d.owner === me.id).length
+  const first = docs.length ? tilePage({ me, docs, limit: PAGE }) : null
+  const tiles = first ? first.html : ''
   const mcpUrl = `${PUBLIC_URL}/mcp`
   return layout('Übersicht', `${top(me)}
 <main>
@@ -85,16 +98,21 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink, activity 
     <div class="section-head"><h2>Werkzeuge</h2>
       <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form><label class="btn" title="Excel-, ODS- oder CSV-Datei als Tabelle, PowerPoint als Folien übernehmen">↑ Importieren<input type="file" id="importfile" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.pptx" hidden></label><span class="muted small" id="importstatus" role="status"></span>
     </div>
-    <div class="filters"><div class="chips" id="ownchips" role="group" aria-label="Wem gehört es"><button class="chip on" data-o="" aria-pressed="true">Alle <span class="n">${docs.length}</span></button><button class="chip" data-o="mine" aria-pressed="false">Meine <span class="n">${docs.filter(d => d.owner === me.id).length}</span></button><button class="chip" data-o="shared" aria-pressed="false">Mit mir geteilt <span class="n">${docs.length - docs.filter(d => d.owner === me.id).length}</span></button></div>
+    <div class="filters"><div class="chips" id="ownchips" role="group" aria-label="Wem gehört es"><button class="chip on" data-o="" aria-pressed="true">Alle <span class="n">${docs.length}</span></button><button class="chip" data-o="mine" aria-pressed="false">Meine <span class="n">${mine}</span></button><button class="chip" data-o="shared" aria-pressed="false">Mit mir geteilt <span class="n">${docs.length - mine}</span></button></div>
     <div class="chips" id="chips" role="group" aria-label="Art"><button class="chip on" data-k="" aria-pressed="true">Alle Arten</button><button class="chip" data-k="text">Texte</button><button class="chip" data-k="sheet">Tabellen</button><button class="chip" data-k="slides">Folien</button><button class="chip" data-k="app">Apps</button></div></div>
     <div class="tiles" id="tiles">${tiles || `<div class="empty">${emptyArt()}<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p></div>`}</div>
     <p class="muted small" id="nofilter" hidden>Nichts passt zu diesem Filter.</p>
+    <div class="more"><button class="btn" id="more" data-next="${esc(first?.next || '')}" ${first?.next ? '' : 'hidden'}>Mehr laden</button> <span class="muted small" id="morestatus" role="status"></span></div>
   </section>
   <script>document.getElementById('importfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const st=document.getElementById('importstatus');st.textContent='Wird gelesen …';try{const r=await fetch('/import',{method:'POST',headers:{'x-filename':encodeURIComponent(f.name)},body:f});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);st.textContent=j.notes&&j.notes.length?j.notes.join(' '):'Übernommen.';setTimeout(()=>location.href=j.url,j.notes&&j.notes.length?2500:200)}catch(err){st.textContent='Import fehlgeschlagen: '+err.message;st.classList.add('error')}e.target.value=''}</script>
   <script>(()=>{const f={o:'',k:''};try{f.o=localStorage.getItem('hub-own')||''}catch{}
-const apply=()=>{for(const[id,key,attr]of[['ownchips','o','data-o'],['chips','k','data-k']])for(const c of document.querySelectorAll('#'+id+' .chip')){const on=c.getAttribute(attr)===f[key];c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)}
-let n=0;for(const t of document.querySelectorAll('#tiles .tile')){t.hidden=(!!f.k&&t.dataset.kind!==f.k)||(!!f.o&&t.dataset.own!==f.o);if(!t.hidden)n++}
-document.getElementById('nofilter').hidden=n>0||!document.querySelector('#tiles .tile')}
+const tiles=document.getElementById('tiles'),more=document.getElementById('more'),st=document.getElementById('morestatus');let partial=!!more.dataset.next
+const mark=()=>{for(const[id,key,attr]of[['ownchips','o','data-o'],['chips','k','data-k']])for(const c of document.querySelectorAll('#'+id+' .chip')){const on=c.getAttribute(attr)===f[key];c.classList.toggle('on',on);c.setAttribute('aria-pressed',on)}}
+const shown=()=>{let n=0;for(const t of tiles.querySelectorAll('.tile')){t.hidden=(!!f.k&&t.dataset.kind!==f.k)||(!!f.o&&t.dataset.own!==f.o);if(!t.hidden)n++}document.getElementById('nofilter').hidden=n>0||!!tiles.querySelector('.empty')}
+const load=async(append)=>{st.textContent='Lädt …';more.disabled=true;try{const q=new URLSearchParams({own:f.o,kind:f.k});if(append)q.set('cursor',more.dataset.next);const r=await fetch('/api/docs?'+q);if(!r.ok)throw new Error(r.status);const j=await r.json();if(append)tiles.insertAdjacentHTML('beforeend',j.html);else tiles.innerHTML=j.html;more.dataset.next=j.next||'';more.hidden=!j.next;st.textContent=''}catch(e){st.textContent='Konnte nicht laden ('+e.message+').'}more.disabled=false;shown()}
+// Solange alles auf der Seite ist, filtert der Browser; bei mehr Dokumenten fragt er den Server.
+const apply=()=>{mark();if(partial&&(f.o||f.k||tiles.dataset.filtered)){tiles.dataset.filtered='1';load(false)}else shown()}
+more.onclick=()=>load(true)
 document.getElementById('ownchips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;f.o=b.dataset.o;try{localStorage.setItem('hub-own',f.o)}catch{}apply()}
 document.getElementById('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;f.k=b.dataset.k;apply()};apply()})()</script>
 

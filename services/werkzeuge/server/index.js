@@ -172,6 +172,14 @@ function renderHome (req, res, extra = {}) {
   }))
 }
 app.get('/', needLogin, (req, res) => renderHome(req, res))
+// Weitere Kacheln der Übersicht (seitenweise, gefiltert nach own=mine|shared und kind)
+app.get('/api/docs', needLogin, (req, res) => {
+  const me = req.person
+  const list = docs.listDocs(me).map(m => ({ ...m, ownerName: person(m.owner)?.name, here: docs.presence(m.id) }))
+  try {
+    res.set('Cache-Control', 'no-store').json(pages.tilePage({ me, docs: list, own: String(req.query.own || ''), kind: String(req.query.kind || ''), cursor: req.query.cursor ? String(req.query.cursor) : undefined }))
+  } catch (e) { res.status(400).json({ error: e.message }) }
+})
 app.post('/docs', needLogin, form, sameOrigin, (req, res) => {
   const t = String(req.body.title || '').trim() || 'Ohne Titel'
   const kind = docs.KINDS[req.body.kind] ? req.body.kind : 'text'

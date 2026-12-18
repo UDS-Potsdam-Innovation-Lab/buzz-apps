@@ -136,6 +136,8 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; } form.inline
 .chip.on { background: var(--text); color: var(--bg); }
 .filters { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; }
 .chip .n { opacity: .6; margin-left: 2px; }
+.more { margin-top: 14px; display: flex; gap: 10px; align-items: center; }
+.more .btn[hidden] { display: none; }
 .tools { display: flex; gap: 6px; }
 .tile[hidden] { display: none; }
 

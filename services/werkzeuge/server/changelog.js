@@ -4,6 +4,12 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Übersicht bleibt schnell, auch mit vielen Dokumenten',
+    punkte: [
+      ['besser', 'Die Übersicht zeigt die neuesten 24 Dokumente, weitere mit „Mehr laden“. Die Filter Meine, Mit mir geteilt und die Arten fragen dabei den Server und finden so auch ältere Dokumente.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Folien: Referentenansicht, PDF, Bilder hochladen',
     medien: [{ hell: 'referent-light.webp', dunkel: 'referent-dark.webp', alt: 'Referentenansicht: links die aktuelle Folie, rechts die nächste Folie und die Sprechernotizen, unten Weiter, Zeit und Uhr.' }],
     punkte: [
