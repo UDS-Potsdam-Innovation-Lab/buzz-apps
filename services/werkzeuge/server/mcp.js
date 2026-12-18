@@ -1,14 +1,28 @@
 // MCP-Werkzeuge. Jeder Aufruf läuft als Agent im Auftrag einer Person und hat höchstens deren Rechte.
+import fs from 'node:fs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { person, principalOf, personByEmail, humans, save } from './store.js'
-import { PUBLIC_URL } from './auth.js'
+import { PUBLIC_URL, createEmbedToken } from './auth.js'
 import * as docs from './docs.js'
+import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 
-const ok = (data) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }] })
+const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
 const fail = (msg) => ({ content: [{ type: 'text', text: msg }], isError: true })
 const link = id => `${PUBLIC_URL}/d/${id}`
+const UI = 'ui://werkzeuge/view.html'
+const UI_MIME = 'text/html;profile=mcp-app'
+const KIND = z.enum(['text', 'sheet', 'slides', 'app'])
+const LAYOUTS = ['title', 'section', 'text', 'two', 'quote', 'number', 'image']
 
+const HOW = {
+  text: 'Markdown. Ändern mit replace_section, edit, insert oder write.',
+  sheet: 'Zellen "A1" -> Wert oder Formel (=SUMME(A1:A3), =WENN(…;…;…), SUM/AVERAGE/MIN/MAX/COUNT/IF/ROUND/SUMIF/COUNTIF, & verbindet Text). Ändern mit sheet_set.',
+  slides: `Folien mit layout (${LAYOUTS.join(', ')}), title, body (Markdown, bei text: Stichpunkte), body2 (rechte Spalte bei two), image (https-URL), notes (Sprechernotizen). Ändern mit slides_edit.`,
+  app: 'Eine HTML-Datei (mit <style> und <script>), läuft abgeschottet wie ein Claude-Artefakt. Gemeinsamer Speicher für alle, die die App offen haben: await werkzeuge.get(key), await werkzeuge.set(key, value), werkzeuge.onChange(fn). Kein Netzwerkzugriff nach außen. Ändern mit write oder edit.'
+}
+
+// ---------- Hilfen ----------
 function headings (md) {
   const out = []
   let pos = 0
@@ -30,60 +44,146 @@ function findSection (md, heading) {
   const next = hs.slice(i + 1).find(n => n.level <= h.level)
   return { heading: h, bodyStart: Math.min(h.end + 1, md.length), end: next ? next.start : md.length }
 }
+export function sheetView (cells) {
+  const vals = computeAll(cells)
+  let maxC = 0; let maxR = 0
+  for (const k of Object.keys(cells)) { const r = parseRef(k); if (r) { maxC = Math.max(maxC, r[0]); maxR = Math.max(maxR, r[1]) } }
+  const rows = []
+  if (Object.keys(cells).length) {
+    rows.push(['', ...Array.from({ length: maxC + 1 }, (_, c) => colName(c))].join(' | '))
+    for (let r = 0; r <= maxR; r++) rows.push([String(r + 1), ...Array.from({ length: maxC + 1 }, (_, c) => display(vals[colName(c) + (r + 1)] ?? ''))].join(' | '))
+  }
+  const formulas = Object.fromEntries(Object.entries(cells).filter(([, v]) => String(v).startsWith('=')))
+  return { tabelle: rows.join('\n'), formeln: formulas, zellen: cells }
+}
+function content (room) {
+  if (room.kind === 'sheet') return sheetView(room.cells.toJSON())
+  if (room.kind === 'slides') return { folien: room.slides.toArray().map((m, i) => ({ nr: i + 1, ...m.toJSON() })) }
+  if (room.kind === 'app') return { code: room.text.toString(), daten: room.data.toJSON() }
+  const md = room.text.toString()
+  return { gliederung: headings(md).map(h => `${'#'.repeat(h.level)} ${h.text}`), markdown: md }
+}
+
+// Oberfläche für MCP Apps: dieselbe Bündel-Datei wie im Browser, eingebettet
+let viewHtml = null
+function view () {
+  if (viewHtml && process.env.NODE_ENV === 'production') return viewHtml
+  const dist = new URL('../dist/', import.meta.url)
+  const css = fs.readFileSync(new URL('app.css', dist), 'utf8')
+  const js = fs.readFileSync(new URL('view.js', dist), 'utf8')
+  viewHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head>` +
+    `<body class="embed"><div id="root"><p class="muted" style="padding:16px">Werkzeug wird geladen…</p></div><script type="module">${js.replace(/<\/script/gi, '<\\/script')}</script></body></html>`
+  return viewHtml
+}
 
 export function buildServer (actor) {
-  const server = new McpServer({ name: 'uds-werkzeuge', version: '0.1.0' }, {
-    instructions: 'Gemeinsame Werkzeuge der UDS für Menschen und Agenten. Dokumente sind Markdown und werden live mit Menschen im Browser geteilt: ' +
-      'Menschen sehen deinen Cursor und deinen Namen, während du schreibst. Lies ein Dokument vor dem Ändern (doc_read), ändere gezielt ' +
-      '(doc_replace_section, doc_edit, doc_insert) statt alles zu ersetzen, und nutze doc_comment für Rückfragen und Vorschläge. ' +
-      'Nenne Menschen den Link aus doc_read, damit sie mitlesen können.'
+  const server = new McpServer({ name: 'uds-werkzeuge', version: '0.2.0' }, {
+    instructions: 'Gemeinsame Werkzeuge der UDS für Menschen und Agenten: Texte, Tabellen, Folien und Apps (wie Claude-Artefakte). ' +
+      'Alles ist live geteilt: Menschen sehen im Browser deinen Namen und was du gerade änderst. Lies vor dem Ändern (read), ändere gezielt ' +
+      'statt alles zu ersetzen, und nutze comment für Rückfragen. Mit open zeigst du ein Werkzeug direkt im Chat an (wo der Client das kann); ' +
+      'nenne Menschen sonst den Link.'
   })
   const principal = principalOf(actor)
-  const need = (id) => {
+  const need = (id, kinds) => {
     const meta = docs.getMeta(id)
     if (!meta || !docs.canAccess(actor, meta)) throw new Error(`Dokument ${id} nicht gefunden oder kein Zugriff`)
+    if (kinds && !kinds.includes(docs.kindOf(meta))) throw new Error(`Dieses Werkzeug passt nicht zu „${docs.KINDS[docs.kindOf(meta)].label}“. ${HOW[docs.kindOf(meta)]}`)
     return meta
   }
-  const tool = (name, description, schema, fn) => server.registerTool(name, { description, inputSchema: schema }, async (args) => {
-    try { return await fn(args) } catch (e) { return fail(e.message) }
+  // handlers: dieselben Werkzeuge für Apps (/api/tool), mit Prüfung der Eingaben
+  const handlers = {}
+  server.handlers = handlers
+  const tool = (name, description, schema, fn, extra = {}) => {
+    const run = async (args) => { try { return await fn(args) } catch (e) { return fail(e.message) } }
+    const obj = z.object(schema)
+    handlers[name] = async (args) => { const p = obj.safeParse(args); return p.success ? run(p.data) : fail(`Ungültige Eingabe: ${p.error.issues.map(i => `${i.path.join('.')} ${i.message}`).join('; ')}`) }
+    return server.registerTool(name, { description, inputSchema: schema, ...extra }, run)
+  }
+  const opened = (meta, text) => ok(text, {
+    structuredContent: { id: meta.id, kind: docs.kindOf(meta), title: meta.title, link: link(meta.id) },
+    _meta: { 'werkzeuge/embed': { base: PUBLIC_URL, id: meta.id, kind: docs.kindOf(meta), token: createEmbedToken(actor, meta.id) } }
   })
+  const withUi = { _meta: { ui: { resourceUri: UI }, 'ui/resourceUri': UI } }
+
+  server.registerResource('werkzeuge-view', UI, { mimeType: UI_MIME, description: 'Live-Ansicht eines Werkzeugs (Text, Tabelle, Folien, App)' }, async () => ({
+    contents: [{
+      uri: UI,
+      mimeType: UI_MIME,
+      text: view(),
+      _meta: { ui: { prefersBorder: true, csp: { connectDomains: [PUBLIC_URL, PUBLIC_URL.replace(/^http/, 'ws')], resourceDomains: ['https:'] } } }
+    }]
+  }))
 
   tool('whoami', 'Zeigt, als wer du hier arbeitest und für wen.', {}, async () =>
     ok({ du: actor.name, art: actor.kind, im_auftrag_von: principal?.name, oberflaeche: PUBLIC_URL }))
 
-  tool('docs_list', 'Listet die Dokumente, auf die du Zugriff hast.', {}, async () =>
-    ok(docs.listDocs(actor).map(m => ({
-      id: m.id, titel: m.title, besitzer: person(m.owner)?.name, fuer_alle: m.team,
+  tool('list', 'Listet Texte, Tabellen, Folien und Apps, auf die du Zugriff hast.', { kind: KIND.optional() }, async ({ kind }) =>
+    ok(docs.listDocs(actor).filter(m => !kind || docs.kindOf(m) === kind).map(m => ({
+      id: m.id, art: docs.kindOf(m), titel: m.title, besitzer: person(m.owner)?.name, fuer_alle: m.team,
       geaendert: new Date(m.updated).toISOString(), gerade_da: docs.presence(m.id).map(u => u.name), link: link(m.id)
     }))))
 
-  tool('doc_create', 'Legt ein neues Markdown-Dokument an. Besitzer ist die Person, für die du arbeitest.', {
-    title: z.string().describe('Titel'),
-    markdown: z.string().optional().describe('Anfangsinhalt in Markdown'),
+  tool('create', 'Legt ein Werkzeug an und zeigt es an. Arten: text (Markdown), sheet (Tabelle mit Formeln), slides (Folien), app (HTML-App wie ein Claude-Artefakt). Besitzer ist die Person, für die du arbeitest.', {
+    kind: KIND,
+    title: z.string(),
+    markdown: z.string().optional().describe('text: Anfangsinhalt'),
+    cells: z.record(z.string(), z.union([z.string(), z.number()])).optional().describe('sheet: {"A1":"Name","B1":"=SUMME(B2:B9)"}'),
+    slides: z.array(z.object({ layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(), body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional() })).optional().describe('slides: Folien'),
+    html: z.string().optional().describe('app: vollständige HTML-Datei'),
     fuer_alle: z.boolean().optional().describe('Für alle im Team sichtbar (Standard: nein)')
-  }, async ({ title, markdown, fuer_alle }) => {
-    const meta = docs.createDoc(actor, title, markdown || `# ${title}\n\n`)
+  }, async ({ kind, title, markdown, cells, slides, html, fuer_alle }) => {
+    let initial = ''
+    if (kind === 'text') initial = markdown || `# ${title}\n\n`
+    if (kind === 'sheet') initial = Object.fromEntries(Object.entries(cells || {}).map(([k, v]) => [k.toUpperCase(), String(v)]))
+    if (kind === 'slides') initial = (slides?.length ? slides : [{ layout: 'title', title }]).map(s => ({ ...s, id: undefined }))
+    if (kind === 'app') initial = html || `<!doctype html>\n<html><body>\n<h1>${title}</h1>\n</body></html>\n`
+    if (kind === 'slides') initial = JSON.stringify(initial.map(({ id, ...s }) => s))
+    const meta = docs.createDoc(actor, title, initial, kind)
     if (fuer_alle) { meta.team = true; save() }
-    return ok({ id: meta.id, link: link(meta.id) })
-  })
+    return opened(meta, JSON.stringify({ id: meta.id, art: kind, link: link(meta.id), hinweis: HOW[kind] }, null, 2))
+  }, withUi)
 
-  tool('doc_read', 'Liest ein Dokument: Markdown, Gliederung, offene Kommentare und wer gerade darin ist.', {
-    id: z.string()
-  }, async ({ id }) => {
+  tool('open', 'Zeigt ein Werkzeug live im Chat an (MCP App), damit Menschen zusehen und mitarbeiten können. Gibt auch den Link zurück.', { id: z.string() }, async ({ id }) => {
     const meta = need(id)
-    const md = docs.getRoom(id).text.toString()
+    return opened(meta, `„${meta.title}“ ist geöffnet: ${link(id)}`)
+  }, withUi)
+
+  tool('read', 'Liest ein Werkzeug: Inhalt (Text, Tabelle mit berechneten Werten, Folien oder App-Code), offene Kommentare und wer gerade darin ist.', { id: z.string() }, async ({ id }) => {
+    const meta = need(id)
+    const room = docs.getRoom(id)
     return ok({
-      id, titel: meta.title, link: link(id), gerade_da: docs.presence(id),
-      gliederung: headings(md).map(h => `${'#'.repeat(h.level)} ${h.text}`),
-      offene_kommentare: docs.comments(id).filter(c => !c.resolved),
-      markdown: md
+      id, art: docs.kindOf(meta), titel: meta.title, link: link(id), so_aendern: HOW[docs.kindOf(meta)],
+      gerade_da: docs.presence(id), offene_kommentare: docs.comments(id).filter(c => !c.resolved),
+      ...content(room)
     })
   })
 
-  tool('doc_replace_section', 'Ersetzt den Inhalt unter einer Überschrift (bis zur nächsten Überschrift gleicher oder höherer Ebene). Die Überschrift selbst bleibt.', {
-    id: z.string(), heading: z.string().describe('Text der Überschrift, ohne #'), markdown: z.string().describe('Neuer Inhalt unter der Überschrift')
+  // ---------- Text und App-Code ----------
+  tool('write', 'Ersetzt den ganzen Inhalt eines Textes (Markdown) oder einer App (HTML). Für kleine Änderungen lieber edit.', {
+    id: z.string(), content: z.string()
+  }, async ({ id, content: c }) => {
+    need(id, ['text', 'app'])
+    const room = docs.getRoom(id)
+    await docs.agentWrite(id, actor, 0, room.text.length, c)
+    return ok('Ersetzt.')
+  })
+
+  tool('edit', 'Ersetzt in einem Text oder App-Code eine Stelle, die genau einmal vorkommt.', {
+    id: z.string(), find: z.string().min(1), replace: z.string()
+  }, async ({ id, find, replace }) => {
+    need(id, ['text', 'app'])
+    const md = docs.getRoom(id).text.toString()
+    const i = md.indexOf(find)
+    if (i < 0) return fail('Stelle nicht gefunden. Erst read aufrufen.')
+    if (md.indexOf(find, i + 1) >= 0) return fail('Stelle kommt mehrfach vor. Mehr Kontext angeben.')
+    await docs.agentWrite(id, actor, i, i + find.length, replace)
+    return ok('Geändert.')
+  })
+
+  tool('replace_section', 'Text: ersetzt den Inhalt unter einer Überschrift (bis zur nächsten gleicher oder höherer Ebene). Die Überschrift bleibt.', {
+    id: z.string(), heading: z.string().describe('Text der Überschrift, ohne #'), markdown: z.string()
   }, async ({ id, heading, markdown }) => {
-    need(id)
+    need(id, ['text'])
     const md = docs.getRoom(id).text.toString()
     const s = findSection(md, heading)
     if (!s) return fail(`Überschrift „${heading}“ nicht gefunden. Vorhanden: ${headings(md).map(h => h.text).join(' | ')}`)
@@ -92,24 +192,12 @@ export function buildServer (actor) {
     return ok(`Abschnitt „${s.heading.text}“ ersetzt.`)
   })
 
-  tool('doc_edit', 'Ersetzt eine Textstelle, die genau einmal vorkommt, durch neuen Text.', {
-    id: z.string(), find: z.string().min(1), replace: z.string()
-  }, async ({ id, find, replace }) => {
-    need(id)
-    const md = docs.getRoom(id).text.toString()
-    const i = md.indexOf(find)
-    if (i < 0) return fail('Textstelle nicht gefunden. Erst doc_read aufrufen.')
-    if (md.indexOf(find, i + 1) >= 0) return fail('Textstelle kommt mehrfach vor. Mehr Kontext angeben.')
-    await docs.agentWrite(id, actor, i, i + find.length, replace)
-    return ok('Geändert.')
-  })
-
-  tool('doc_insert', 'Fügt Markdown ein: am Ende, am Anfang oder am Ende eines Abschnitts.', {
+  tool('insert', 'Text: fügt Markdown ein, am Ende, am Anfang oder am Ende eines Abschnitts.', {
     id: z.string(), markdown: z.string(),
     where: z.enum(['end', 'start', 'section_end']).optional().describe('Standard: end'),
     heading: z.string().optional().describe('Bei section_end: Überschrift des Abschnitts')
   }, async ({ id, markdown, where = 'end', heading }) => {
-    need(id)
+    need(id, ['text'])
     const md = docs.getRoom(id).text.toString()
     let at = md.length
     if (where === 'start') at = 0
@@ -126,31 +214,64 @@ export function buildServer (actor) {
     return ok('Eingefügt.')
   })
 
-  tool('doc_comment', 'Schreibt einen Kommentar, optional zu einer Textstelle (quote). Gut für Fragen und Vorschläge an Menschen.', {
-    id: z.string(), text: z.string(), quote: z.string().optional().describe('Zitierte Textstelle aus dem Dokument')
+  // ---------- Tabellen ----------
+  tool('sheet_set', 'Tabelle: setzt Zellen auf Werte oder Formeln. Leerer Wert löscht die Zelle. Gibt die berechnete Tabelle zurück.', {
+    id: z.string(),
+    cells: z.record(z.string(), z.union([z.string(), z.number(), z.null()])).describe('{"A1":"Posten","B2":120,"B5":"=SUMME(B2:B4)"}')
+  }, async ({ id, cells }) => {
+    need(id, ['sheet'])
+    const clean = {}
+    for (const [k, v] of Object.entries(cells)) {
+      if (!parseRef(k)) return fail(`Ungültige Zelle ${k}`)
+      clean[k.toUpperCase().replace(/\$/g, '')] = v == null ? '' : String(v)
+    }
+    await docs.agentSetCells(id, actor, clean)
+    return ok(sheetView(docs.getRoom(id).cells.toJSON()).tabelle)
+  })
+
+  // ---------- Folien ----------
+  const slide = z.object({
+    layout: z.enum(LAYOUTS).optional(), title: z.string().optional(), body: z.string().optional(),
+    body2: z.string().optional(), image: z.string().optional(), notes: z.string().optional()
+  })
+  tool('slides_edit', `Folien: Änderungen als Liste von Operationen. Layouts: title (Titelfolie, body = Untertitel), section (Kapitel), text (Titel + Markdown-Stichpunkte), two (zwei Spalten body/body2), quote (body = Zitat, title = Quelle), number (title = große Zahl, body = Erklärung), image (image-URL, body = Bildunterschrift). Eine Aussage pro Folie, höchstens 5 Stichpunkte.`, {
+    id: z.string(),
+    ops: z.array(z.discriminatedUnion('op', [
+      z.object({ op: z.literal('add'), slide, after: z.string().optional().describe('ID der Folie davor'), index: z.number().int().optional() }),
+      z.object({ op: z.literal('update'), id: z.string(), slide }),
+      z.object({ op: z.literal('delete'), id: z.string() }),
+      z.object({ op: z.literal('move'), id: z.string(), index: z.number().int() })
+    ]))
+  }, async ({ id, ops }) => {
+    need(id, ['slides'])
+    const done = await docs.agentSlides(id, actor, ops)
+    return ok({ erledigt: done, folien: docs.getRoom(id).slides.toArray().map((m, i) => `${i + 1}. [${m.get('id')}] ${m.get('layout')}: ${m.get('title')}`) })
+  })
+
+  // ---------- Allgemein ----------
+  tool('comment', 'Schreibt einen Kommentar, optional zu einer Stelle (quote: Textstelle, Zelle wie B4 oder Folientitel). Gut für Fragen und Vorschläge an Menschen.', {
+    id: z.string(), text: z.string(), quote: z.string().optional()
   }, async ({ id, text, quote }) => {
     need(id)
     const c = docs.addComment(id, actor, quote, text)
     return ok({ kommentar: c.id })
   })
 
-  tool('doc_history', 'Listet die Versionen eines Dokuments (wer, wann).', { id: z.string() }, async ({ id }) => {
+  tool('history', 'Listet die Versionen (wer, wann).', { id: z.string() }, async ({ id }) => {
     need(id)
-    return ok(docs.versions(id).map(v => ({ v: v.v, wann: new Date(v.at).toISOString(), wer: v.by.map(b => b.name), notiz: v.note, zeichen: v.text.length })))
+    return ok(docs.versions(id).map(v => ({ v: v.v, wann: new Date(v.at).toISOString(), wer: v.by.map(b => b.name), notiz: v.note })))
   })
 
-  tool('doc_restore', 'Stellt eine frühere Version wieder her (als neue Änderung, nichts geht verloren).', {
-    id: z.string(), v: z.number().int()
-  }, async ({ id, v }) => {
+  tool('restore', 'Stellt eine frühere Version wieder her (als neue Änderung, nichts geht verloren).', { id: z.string(), v: z.number().int() }, async ({ id, v }) => {
     need(id)
     const ver = docs.versions(id).find(x => x.v === v)
     if (!ver) return fail('Version nicht gefunden.')
-    const room = docs.getRoom(id)
-    await docs.agentWrite(id, actor, 0, room.text.length, ver.text)
+    docs.restoreContent(docs.getRoom(id), ver.text, { actor: actor.id })
+    docs.snapshot(id, actor, `Version ${v} wiederhergestellt`)
     return ok(`Version ${v} wiederhergestellt.`)
   })
 
-  tool('doc_share', 'Teilt ein Dokument (nur wenn die Person, für die du arbeitest, es besitzt): für alle im Team oder mit einer Person per E-Mail.', {
+  tool('share', 'Teilt ein Werkzeug (nur wenn die Person, für die du arbeitest, es besitzt): für alle im Team oder mit einer Person per E-Mail.', {
     id: z.string(), fuer_alle: z.boolean().optional(), email: z.string().optional()
   }, async ({ id, fuer_alle, email }) => {
     const meta = need(id)

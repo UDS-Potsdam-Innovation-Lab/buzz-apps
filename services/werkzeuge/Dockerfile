@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY build.mjs ./
 COPY web ./web
+COPY shared ./shared
 RUN node build.mjs && npm prune --omit=dev
 
 FROM node:22-alpine
@@ -13,6 +14,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY server ./server
+COPY shared ./shared
 RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME /data

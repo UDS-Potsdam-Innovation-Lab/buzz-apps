@@ -9,6 +9,7 @@ import { db, save, person, humans, createPerson, personByEmail, flush } from './
 import * as auth from './auth.js'
 import * as docs from './docs.js'
 import { buildServer } from './mcp.js'
+import * as kv from './kv.js'
 import * as pages from './pages.js'
 
 const PORT = Number(process.env.PORT || 3000)
@@ -115,15 +116,79 @@ function renderHome (req, res, extra = {}) {
 app.get('/', needLogin, (req, res) => renderHome(req, res))
 app.post('/docs', needLogin, form, sameOrigin, (req, res) => {
   const t = String(req.body.title || '').trim() || 'Ohne Titel'
-  const m = docs.createDoc(req.person, t, `# ${t}\n\n`)
+  const kind = docs.KINDS[req.body.kind] ? req.body.kind : 'text'
+  const initial = {
+    text: `# ${t}\n\n`,
+    sheet: { A1: t },
+    slides: JSON.stringify([{ layout: 'title', title: t, body: '' }]),
+    app: STARTER_APP(t)
+  }[kind]
+  const m = docs.createDoc(req.person, t, initial, kind)
   res.redirect(`/d/${m.id}`)
 })
+const STARTER_APP = t => `<!doctype html>
+<html lang="de">
+<head>
+<meta name="werkzeuge-tools" content="list,read">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 24px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 999px; border: 1px solid #ccc; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>${t.replace(/[<&]/g, '')}</h1>
+<p>Gemeinsamer Zähler: <b id="n">0</b></p>
+<button id="plus">+1</button>
+<script>
+  const show = v => document.getElementById('n').textContent = v ?? 0
+  werkzeuge.get('zaehler').then(show)
+  werkzeuge.onChange((k, v) => k === 'zaehler' && show(v))
+  document.getElementById('plus').onclick = async () => werkzeuge.set('zaehler', ((await werkzeuge.get('zaehler')) || 0) + 1)
+</script>
+</body>
+</html>
+`
+
+// Akteur für API-Aufrufe: Browser-Sitzung oder Einbett-Schlüssel (MCP App, nur für dieses Dokument)
+const cors = (req, res, next) => {
+  if (req.query.t) { res.set('Access-Control-Allow-Origin', '*'); res.set('Access-Control-Allow-Headers', 'content-type') }
+  if (req.method === 'OPTIONS') return res.sendStatus(204)
+  next()
+}
+const textJson = express.text({ type: ['text/plain', 'application/json'], limit: '1mb' })
+function actorFor (req, docId) {
+  if (req.query.t) return auth.embedPerson(String(req.query.t), docId)
+  const p = auth.currentPerson(req)
+  if (!p) return null
+  const o = req.get('origin')
+  if (req.method !== 'GET' && o && o !== new URL(URL_).origin) return null
+  return p
+}
+const body = req => { try { return typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}) } catch { return {} } }
+function docAccess (req, res, id) {
+  const meta = docs.getMeta(id)
+  const who = actorFor(req, id)
+  if (!who || !meta || !docs.canAccess(who, meta)) { res.status(404).json({ error: 'Nicht gefunden oder kein Zugriff' }); return null }
+  return { meta, who }
+}
+
 app.get('/d/:id', needLogin, (req, res) => {
   const meta = docs.getMeta(req.params.id)
-  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Dieses Dokument gibt es nicht oder es ist nicht mit dir geteilt.'))
+  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist nicht mit dir geteilt.'))
+  const owner = person(meta.owner)
+  const editors = (meta.editors || []).map(person).filter(Boolean)
   res.send(pages.editor({
-    me: req.person, meta, owner: person(meta.owner), isOwner: docs.isOwner(req.person, meta),
-    editors: (meta.editors || []).map(person).filter(Boolean), people: humans(), popout: req.query.popout === '1'
+    title: meta.title,
+    cfg: {
+      docId: meta.id, kind: docs.kindOf(meta), title: meta.title, popout: req.query.popout === '1',
+      me: { id: req.person.id, name: req.person.name, color: req.person.color },
+      isOwner: docs.isOwner(req.person, meta),
+      share: {
+        owner: owner?.name, team: meta.team,
+        editors: editors.map(e => ({ id: e.id, name: e.name, color: e.color, kind: e.kind })),
+        candidates: humans().filter(p => p.id !== owner?.id && !editors.some(e => e.id === p.id)).map(p => ({ id: p.id, name: p.name }))
+      }
+    }
   }))
 })
 app.post('/d/:id/settings', needLogin, form, sameOrigin, (req, res) => {
@@ -137,20 +202,69 @@ app.post('/d/:id/settings', needLogin, form, sameOrigin, (req, res) => {
   save()
   res.redirect(`/d/${meta.id}`)
 })
-app.get('/d/:id/versions', needLogin, (req, res) => {
-  const meta = docs.getMeta(req.params.id)
-  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).json([])
-  res.json(docs.versions(meta.id).reverse().map(v => ({ v: v.v, at: v.at, by: v.by, note: v.note, text: v.text })))
+app.options(/^\/(d|api)\//, cors)
+app.get('/d/:id/versions', cors, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  res.json(docs.versions(a.meta.id).reverse().map(v => ({ v: v.v, at: v.at, by: v.by, note: v.note, text: v.text })))
 })
-app.post('/d/:id/restore', needLogin, json, sameOrigin, async (req, res) => {
-  const meta = docs.getMeta(req.params.id)
-  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).json({})
-  const ver = docs.versions(meta.id).find(x => x.v === Number(req.body.v))
-  if (!ver) return res.status(404).json({})
-  const room = docs.getRoom(meta.id)
-  room.doc.transact(() => { room.text.delete(0, room.text.length); room.text.insert(0, ver.text) }, { actor: req.person.id })
-  docs.snapshot(meta.id, req.person, `Version ${ver.v} wiederhergestellt`)
+app.post('/d/:id/restore', cors, textJson, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  const ver = docs.versions(a.meta.id).find(x => x.v === Number(body(req).v))
+  if (!ver) return res.status(404).json({ error: 'Version nicht gefunden' })
+  docs.restoreContent(docs.getRoom(a.meta.id), ver.text, { actor: a.who.id })
+  docs.snapshot(a.meta.id, a.who, `Version ${ver.v} wiederhergestellt`)
   res.json({ ok: true })
+})
+
+// Einbettung (MCP App): wer bin ich, was ist das
+app.get('/api/embed/:id', cors, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  res.json({ docId: a.meta.id, kind: docs.kindOf(a.meta), title: a.meta.title, me: { id: a.who.id, name: a.who.name, color: a.who.color }, isOwner: docs.isOwner(a.who, a.meta) })
+})
+
+// App-Schnittstelle: Speicher pro Person
+app.get('/api/kv/:id', cors, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  res.json({ value: kv.get(a.meta.id, a.who.id, String(req.query.k || '')) })
+})
+app.post('/api/kv/:id', cors, textJson, (req, res) => {
+  const a = docAccess(req, res, req.params.id); if (!a) return
+  const { k, v } = body(req)
+  try { kv.set(a.meta.id, a.who.id, String(k || ''), v); res.json({ ok: true }) } catch (e) { res.status(400).json({ error: e.message }) }
+})
+
+// App-Schnittstelle: KI-Aufruf über das Gateway (nur mit ANTHROPIC_API_KEY)
+const llmUse = new Map()
+app.post('/api/llm', cors, textJson, async (req, res) => {
+  const b = body(req)
+  const a = docAccess(req, res, String(b.doc || '')); if (!a) return
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(501).json({ error: 'KI ist auf diesem Server noch nicht eingerichtet.' })
+  const hour = Math.floor(Date.now() / 3600e3)
+  const key = `${a.who.id}:${hour}`
+  const used = (llmUse.get(key) || 0) + 1
+  if (used > Number(process.env.LLM_PER_HOUR || 30)) return res.status(429).json({ error: 'Zu viele KI-Aufrufe in dieser Stunde.' })
+  llmUse.set(key, used)
+  const messages = Array.isArray(b.messages) ? b.messages.slice(-20) : [{ role: 'user', content: String(b.prompt || '').slice(0, 20000) }]
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: process.env.LLM_MODEL || 'claude-sonnet-5-5', max_tokens: Math.min(Number(b.max_tokens) || 1024, 4096), system: b.system ? String(b.system).slice(0, 8000) : undefined, messages })
+    })
+    const j = await r.json()
+    if (!r.ok) return res.status(502).json({ error: j.error?.message || 'KI-Fehler' })
+    res.json({ text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('') })
+  } catch (e) { res.status(502).json({ error: e.message }) }
+})
+
+// App-Schnittstelle: Werkzeuge des Gateways als die Person, die die App benutzt
+app.post('/api/tool', cors, textJson, async (req, res) => {
+  const b = body(req)
+  const a = docAccess(req, res, String(b.doc || '')); if (!a) return
+  const t = buildServer(a.who).handlers[String(b.name)]
+  if (!t || ['share', 'open', 'whoami'].includes(b.name)) return res.status(404).json({ error: `Unbekanntes Tool ${b.name}` })
+  const r = await t(b.args || {})
+  res.json({ text: r.content?.[0]?.text ?? '', isError: !!r.isError })
 })
 
 // Agenten-Schlüssel und Zugriffe
@@ -195,10 +309,12 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 })
 server.on('upgrade', (req, socket, head) => {
   const m = /^\/ws\/([a-f0-9]+)(?:\?.*)?$/.exec(req.url || '')
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=').map(decodeURIComponent)).filter(p => p.length === 2))
-  const who = auth.sessionPerson(cookies.wk_session)
   const meta = m && docs.getMeta(m[1])
+  const token = new URL(req.url, URL_).searchParams.get('t')
   const origin = req.headers.origin
-  if (!who || !meta || !docs.canAccess(who, meta) || (origin && origin !== new URL(URL_).origin)) {
+  // Mit Einbett-Schlüssel (MCP App) von jedem Ursprung, mit Cookie nur vom eigenen
+  const who = token ? (meta && auth.embedPerson(token, meta.id)) : (origin && origin !== new URL(URL_).origin ? null : auth.sessionPerson(cookies.wk_session))
+  if (!who || !meta || !docs.canAccess(who, meta)) {
     socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
     return socket.destroy()
   }

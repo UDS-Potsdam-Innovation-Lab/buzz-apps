@@ -1,0 +1,225 @@
+// Gemeinsame Teile: Verbindung, Präsenz, Kommentare, Versionen, Kopfzeile.
+import * as Y from 'yjs'
+import { WebsocketProvider } from 'y-websocket'
+
+export const $ = (s, el = document) => el.querySelector(s)
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+export const when = t => new Date(t).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+export const initials = n => String(n || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
+export const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild }
+
+export const KINDS = {
+  text: { label: 'Text', icon: '¶' },
+  sheet: { label: 'Tabelle', icon: '▦' },
+  slides: { label: 'Folien', icon: '▭' },
+  app: { label: 'App', icon: '⧉' }
+}
+
+// cfg: { base, docId, kind, title, me, token?, embed?, isOwner?, share? }
+export function connect (cfg) {
+  const ydoc = new Y.Doc()
+  const wsBase = cfg.base.replace(/^http/, 'ws') + '/ws'
+  const provider = new WebsocketProvider(wsBase, cfg.docId, ydoc, { params: cfg.token ? { t: cfg.token } : {} })
+  const awareness = provider.awareness
+  awareness.setLocalStateField('user', { name: cfg.me.name, color: cfg.me.color, colorLight: cfg.me.color + '33', kind: 'human', id: cfg.me.id })
+  return { ydoc, provider, awareness }
+}
+
+export function api (cfg, path, opts = {}) {
+  const u = new URL(cfg.base + path)
+  if (cfg.token) u.searchParams.set('t', cfg.token)
+  return fetch(u, { credentials: cfg.token ? 'omit' : 'same-origin', ...opts })
+}
+
+// Alle Menschen und Agenten, die gerade da sind (je Person einmal)
+export function people (awareness, selfId) {
+  const seen = new Map()
+  for (const [id, s] of awareness.getStates()) {
+    if (!s.user) continue
+    const key = s.user.name + (s.user.kind || '')
+    if (!seen.has(key)) seen.set(key, { ...s.user, self: id === selfId, focus: s.focus, clientId: id })
+    else if (s.focus && !seen.get(key).focus) seen.get(key).focus = s.focus
+  }
+  return [...seen.values()]
+}
+
+export function avatar (u) {
+  const agent = u.kind === 'agent'
+  const title = `${u.name}${agent ? ` (Agent${u.for ? ' für ' + u.for : ''})` : ''}${u.self ? ' (du)' : ''}`
+  return `<span class="av${agent ? ' agent' : ''}${agent && u.active ? ' typing' : ''}" style="--c:${esc(u.color)}" title="${esc(title)}">${agent ? '✦' : esc(initials(u.name))}</span>`
+}
+
+// Kopfzeile, Arbeitsfläche und Seitenleiste aufbauen
+export function shell (root, cfg, conn, { views } = {}) {
+  const k = KINDS[cfg.kind]
+  root.innerHTML = ''
+  const app = h(`<div class="app">
+    <header class="top doc">
+      ${cfg.embed ? '' : '<a class="btn ghost small" href="/" title="Zur Übersicht">←</a>'}
+      <span class="kind-badge" title="${esc(k.label)}">${k.icon}</span>
+      ${cfg.isOwner && !cfg.embed ? `<form class="title-form" method="post" action="/d/${esc(cfg.docId)}/settings"><input class="title" name="title" value="${esc(cfg.title)}" aria-label="Titel"></form>` : `<span class="title">${esc(cfg.title)}</span>`}
+      <div class="spacer"></div>
+      <div class="avs" id="presence"></div>
+      <span class="status" id="status" title="Verbindung">●</span>
+      ${views ? `<div class="seg" role="group" aria-label="Ansicht">${views.map(([v, l]) => `<button class="btn small" data-view="${v}">${l}</button>`).join('')}</div>` : ''}
+      <span class="tools" id="kind-tools"></span>
+      <button class="btn small" data-panel="comments">Kommentare <span id="ccount"></span></button>
+      <button class="btn small" data-panel="versions">Versionen</button>
+      ${cfg.embed ? '' : '<button class="btn small" data-panel="share">Teilen</button>'}
+      <button class="btn ghost small" id="fullscreen" title="Vollbild">⤢</button>
+      <button class="btn ghost small" id="popout" title="${cfg.embed ? 'Im Browser öffnen' : 'In eigenem Fenster lösen'}">⧉</button>
+    </header>
+    <div class="work" id="work"></div>
+    <aside class="side" id="side" hidden>
+      <section data-p="comments" hidden>
+        <h3>Kommentare</h3>
+        <form id="cform" class="stack"><div class="quote small muted" id="cquote" hidden></div>
+          <textarea id="ctext" rows="3" placeholder="Kommentar schreiben"></textarea>
+          <button class="btn primary small">Kommentieren</button></form>
+        <div id="clist" class="stack"></div>
+      </section>
+      <section data-p="versions" hidden><h3>Versionen</h3><div id="vlist" class="stack"></div></section>
+      <section data-p="share" hidden></section>
+    </aside>
+  </div>`)
+  root.append(app)
+  const work = $('#work', app)
+  const side = $('#side', app)
+
+  // Verbindung
+  const status = $('#status', app)
+  conn.provider.on('status', ({ status: s }) => { status.dataset.s = s; status.title = s === 'connected' ? 'Verbunden' : 'Verbindung wird aufgebaut…' })
+
+  // Präsenz
+  const presenceEl = $('#presence', app)
+  const presenceListeners = []
+  const renderPresence = () => {
+    const ps = people(conn.awareness, conn.ydoc.clientID)
+    for (const p of ps) p.active = p.kind === 'agent'
+    presenceEl.innerHTML = ps.map(avatar).join('') + ps.filter(u => u.kind === 'agent').map(u => `<span class="typing-label" style="--c:${esc(u.color)}">${esc(u.name)} arbeitet…</span>`).join('')
+    for (const fn of presenceListeners) fn(ps)
+  }
+  conn.awareness.on('change', renderPresence)
+
+  // Seitenleiste
+  let panel = null
+  const ctx = { cfg, conn, app, work, side, quote: '', onPresence: fn => { presenceListeners.push(fn); renderPresence() }, setQuote: q => { ctx.quote = q; updateQuote() } }
+  function openPanel (p) {
+    panel = panel === p ? null : p
+    side.hidden = !panel
+    for (const s of side.querySelectorAll('[data-p]')) s.hidden = s.dataset.p !== panel
+    for (const b of app.querySelectorAll('[data-panel]')) b.classList.toggle('on', b.dataset.panel === panel)
+    if (panel === 'versions') loadVersions()
+    if (panel === 'comments') renderComments()
+    if (panel === 'share') renderShare()
+  }
+  for (const b of app.querySelectorAll('[data-panel]')) b.onclick = () => openPanel(b.dataset.panel)
+  ctx.openPanel = openPanel
+
+  // Kommentare
+  const ycomments = conn.ydoc.getArray('comments')
+  const clist = $('#clist', app)
+  function renderComments () {
+    const all = ycomments.toArray().map((m, i) => ({ ...m.toJSON(), i }))
+    $('#ccount', app).textContent = all.filter(c => !c.resolved).length ? `(${all.filter(c => !c.resolved).length})` : ''
+    if (panel !== 'comments') return
+    clist.innerHTML = all.reverse().map(c => `<div class="comment${c.resolved ? ' resolved' : ''}">
+      <div class="row small"><span class="av${c.kind === 'agent' ? ' agent' : ''}" style="--c:${esc(c.color)}">${c.kind === 'agent' ? '✦' : esc(initials(c.name))}</span><b>${esc(c.name)}</b><span class="muted">${when(c.at)}</span></div>
+      ${c.quote ? `<button class="quote small" data-find="${esc(c.quote)}">„${esc(c.quote.slice(0, 140))}“</button>` : ''}
+      <div class="ctext">${esc(c.text)}</div>
+      ${c.resolved ? '<div class="muted small">erledigt</div>' : `<button class="btn ghost small" data-resolve="${c.i}">Erledigt</button>`}
+    </div>`).join('') || '<p class="muted small">Noch keine Kommentare.</p>'
+  }
+  ycomments.observeDeep(renderComments)
+  conn.provider.on('sync', renderComments)
+  clist.addEventListener('click', e => {
+    const r = e.target.closest('[data-resolve]')
+    if (r) { ycomments.get(Number(r.dataset.resolve)).set('resolved', true); return }
+    const q = e.target.closest('[data-find]')
+    if (q) ctx.reveal?.(q.dataset.find)
+  })
+  function updateQuote () {
+    const el = $('#cquote', app)
+    el.hidden = !ctx.quote
+    el.textContent = ctx.quote ? `Zu: „${ctx.quote.slice(0, 140)}“` : ''
+  }
+  $('#cform', app).onsubmit = e => {
+    e.preventDefault()
+    const text = $('#ctext', app).value.trim()
+    if (!text) return
+    const m = new Y.Map()
+    const entry = { id: Math.random().toString(16).slice(2), author: cfg.me.id, name: cfg.me.name, kind: 'human', color: cfg.me.color, quote: ctx.quote, text, at: Date.now(), resolved: false }
+    conn.ydoc.transact(() => { for (const [key, v] of Object.entries(entry)) m.set(key, v); ycomments.push([m]) })
+    $('#ctext', app).value = ''
+    ctx.setQuote('')
+  }
+
+  // Versionen
+  const vlist = $('#vlist', app)
+  async function loadVersions () {
+    vlist.innerHTML = '<p class="muted small">Lädt…</p>'
+    const list = await (await api(cfg, `/d/${cfg.docId}/versions`)).json()
+    vlist.innerHTML = list.map(v => `<div class="version">
+      <div class="row small"><b>v${v.v}</b><span class="muted">${when(v.at)}</span></div>
+      <div class="small">${v.by.map(b => `${b.kind === 'agent' ? '✦ ' : ''}${esc(b.name)}`).join(', ')}${v.note ? ` · ${esc(v.note)}` : ''}</div>
+      <details><summary class="small">Ansehen</summary><pre class="vtext">${esc(ctx.describe ? ctx.describe(v.text) : v.text)}</pre></details>
+      <button class="btn ghost small" data-restore="${v.v}">Wiederherstellen</button>
+    </div>`).join('') || '<p class="muted small">Noch keine Versionen.</p>'
+  }
+  vlist.addEventListener('click', async e => {
+    const b = e.target.closest('[data-restore]')
+    if (!b) return
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Wirklich wiederherstellen?'; return }
+    await api(cfg, `/d/${cfg.docId}/restore`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ v: Number(b.dataset.restore) }) })
+    loadVersions()
+  })
+
+  // Teilen (nur im Browser)
+  function renderShare () {
+    const s = side.querySelector('[data-p=share]')
+    const sh = cfg.share || {}
+    const action = `/d/${esc(cfg.docId)}/settings`
+    s.innerHTML = `<h3>Teilen</h3><p class="small">Besitzer:in: ${esc(sh.owner)}</p>` + (cfg.isOwner
+      ? `<form method="post" action="${action}" class="stack"><input type="hidden" name="team" value="${sh.team ? '0' : '1'}">
+          <label class="check"><input type="checkbox" ${sh.team ? 'checked' : ''} onchange="this.form.submit()"> Für alle im Team</label></form>
+        <div class="stack">${(sh.editors || []).map(e => `<form method="post" action="${action}" class="row">${avatar(e)} ${esc(e.name)}<span class="spacer"></span><input type="hidden" name="remove" value="${esc(e.id)}"><button class="btn ghost small">Entfernen</button></form>`).join('')}</div>
+        ${(sh.candidates || []).length ? `<form method="post" action="${action}" class="row"><select name="add">${sh.candidates.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small">Hinzufügen</button></form>` : ''}
+        <p class="muted small">Agenten arbeiten im Auftrag einer Person und haben deren Rechte.</p>
+        <form method="post" action="${action}" id="delform"><input type="hidden" name="delete" value="1"><button class="btn danger small" type="button" id="delbtn">Löschen</button></form>`
+      : `<p class="muted small">${sh.team ? 'Für alle im Team sichtbar.' : 'Mit dir geteilt.'}</p>`)
+    const del = $('#delbtn', s)
+    if (del) del.onclick = () => { if (del.dataset.armed === '1') $('#delform', s).submit(); else { del.dataset.armed = '1'; del.textContent = 'Wirklich löschen? Nochmal klicken' } }
+  }
+
+  // Vollbild und eigenes Fenster
+  $('#fullscreen', app).onclick = () => {
+    if (cfg.embed && cfg.host) return cfg.host.fullscreen()
+    document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.()
+  }
+  $('#popout', app).onclick = () => {
+    const url = `${cfg.base}/d/${cfg.docId}`
+    if (cfg.embed && cfg.host) return cfg.host.openLink(url)
+    window.open(`${url}?popout=1`, `wk-${cfg.docId}`, 'popup,width=1200,height=800')
+  }
+  if (cfg.popout) app.querySelector('a.btn[href="/"]')?.remove()
+
+  // Ansichten (Schreiben/Beides/Vorschau usw.)
+  if (views) {
+    const narrow = matchMedia('(max-width: 760px)')
+    const key = `wk.view.${cfg.kind}`
+    let mode = localStorage.getItem(key) || views[1]?.[0] || views[0][0]
+    const set = v => {
+      mode = v
+      localStorage.setItem(key, v)
+      const eff = narrow.matches && v === 'split' ? views[0][0] : v
+      work.dataset.view = eff
+      for (const b of app.querySelectorAll('[data-view]')) b.classList.toggle('on', b.dataset.view === v)
+      ctx.onView?.(eff)
+    }
+    for (const b of app.querySelectorAll('[data-view]')) b.onclick = () => set(b.dataset.view)
+    narrow.addEventListener('change', () => set(mode))
+    ctx.initView = () => set(mode)
+  }
+  ctx.tools = $('#kind-tools', app)
+  return ctx
+}

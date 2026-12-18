@@ -92,6 +92,21 @@ export async function msCallback ({ code, state }) {
   return { who, next: p.next }
 }
 
+// ---------- Einbettung (MCP App): kurzlebiger Schlüssel für genau ein Dokument ----------
+// Die Oberfläche in Claude o. Ä. arbeitet als die Person, in deren Auftrag der Agent handelt.
+export function createEmbedToken (actor, docId) {
+  const t = secret('em_')
+  const principal = actor.kind === 'agent' ? actor.principal : actor.id
+  db().tokens[hash(t)] = { type: 'embed', agentId: principal, docId, clientId: 'embed', expires: now() + 2 * 3600 * 1000 }
+  save()
+  return t
+}
+export function embedPerson (token, docId) {
+  const t = token && db().tokens[hash(token)]
+  if (!t || t.type !== 'embed' || t.expires < now() || t.docId !== docId) return null
+  return person(t.agentId) || null
+}
+
 // ---------- Agenten ----------
 export function agentFor (principal, name) {
   const existing = Object.values(db().people).find(p => p.kind === 'agent' && p.principal === principal.id && p.name === name)
@@ -106,7 +121,7 @@ export function createAgentKey (principal, name) {
 }
 export function listGrants (principalId) {
   return Object.entries(db().tokens)
-    .filter(([, t]) => t.type !== 'access' && person(t.agentId)?.principal === principalId)
+    .filter(([, t]) => (t.type === 'key' || t.type === 'refresh') && person(t.agentId)?.principal === principalId)
     .map(([h, t]) => ({ id: h.slice(0, 12), type: t.type, agent: person(t.agentId)?.name, created: t.created, expires: t.expires }))
 }
 export function revokeGrant (principalId, shortId) {
@@ -172,7 +187,7 @@ export const provider = {
   },
   async verifyAccessToken (token) {
     const t = db().tokens[hash(token)]
-    if (!t || t.type === 'refresh' || t.expires < now()) throw new InvalidTokenError('Token ungültig oder abgelaufen')
+    if (!t || (t.type !== 'access' && t.type !== 'key') || t.expires < now()) throw new InvalidTokenError('Token ungültig oder abgelaufen')
     const agent = person(t.agentId)
     if (!agent || !person(agent.principal)) throw new InvalidTokenError('Agent nicht mehr vorhanden')
     return { token, clientId: t.clientId, scopes: ['werkzeuge'], expiresAt: Math.floor(t.expires / 1000), extra: { agentId: agent.id } }

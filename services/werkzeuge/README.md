@@ -4,7 +4,9 @@ MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdo
 
 - Menschen melden sich im Browser an: Login-Link (Admin erzeugt ihn) oder Microsoft 365 (wenn `MS_CLIENT_ID`/`MS_CLIENT_SECRET` gesetzt sind).
 - Agenten verbinden sich per MCP unter `/mcp`: per OAuth (Claude Code, Claude Desktop: `claude mcp add --transport http werkzeuge <url>/mcp`) oder mit einem Agenten-Schlüssel (`Authorization: Bearer wk_…`). Agenten handeln immer im Auftrag einer Person und haben deren Rechte.
-- Dokumente sind Yjs-Dokumente (Markdown). Menschen schreiben im Browser, Agenten über MCP-Tools. Man sieht Cursor und Namen der Agenten live.
+- Vier Arten, alle live gemeinsam (Yjs): **Text** (Markdown), **Tabelle** (Formeln, deutsch und englisch), **Folien** (Layouts, Präsentieren), **App** (HTML/JS wie ein Claude-Artefakt, abgeschottet im iframe). Menschen arbeiten im Browser, Agenten über MCP-Tools; man sieht live, wer woran arbeitet.
+- **MCP App:** `create` und `open` liefern eine Oberfläche (`ui://werkzeuge/view.html`), die Clients mit MCP-Apps-Unterstützung direkt im Chat zeigen. Sie verbindet sich mit einem kurzlebigen Schlüssel nur für dieses Dokument.
+- **App-Schnittstelle** (`window.werkzeuge` in Apps): `get/set/delete/keys/onChange` (gemeinsamer Speicher, live), `mine.get/set` (pro Person, serverseitig), `me()`, `llm.complete()` (nur mit `ANTHROPIC_API_KEY`), `tools.list/call()` (Gateway-Werkzeuge als die Person, die die App nutzt; die App erklärt sie in `<meta name="werkzeuge-tools" content="list,read">`, Zustimmung einmal, Änderungen pro Aufruf bestätigen). Kein Netzwerk nach außen (CSP).
 
 ## Umgebungsvariablen
 
@@ -14,6 +16,7 @@ MCP-Gateway mit Anmeldung für Menschen und Agenten und einem gemeinsamen Markdo
 | `SETUP_TOKEN` | Schlüssel für die Ersteinrichtung unter `/setup?token=…` (erste Person wird Admin) |
 | `DATA_DIR` | Datenordner (Standard `/data`, als Volume einbinden) |
 | `MS_CLIENT_ID`, `MS_CLIENT_SECRET`, `MS_TENANT_ID` | optional: Entra-App für die Microsoft-Anmeldung, Redirect-URI `<PUBLIC_URL>/login/microsoft/callback` |
+| `ANTHROPIC_API_KEY`, `LLM_MODEL`, `LLM_PER_HOUR` | optional: KI-Aufrufe aus Apps über das Gateway |
 | `ALLOWED_EMAIL_DOMAINS` | optional: Domains, deren Microsoft-Konten automatisch angelegt werden (kommagetrennt) |
 
 ## Lokal

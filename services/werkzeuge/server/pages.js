@@ -54,19 +54,23 @@ export const consent = ({ me, reqId, client }) => layout('Zugriff erlauben', `${
 </form></main>`)
 
 export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
-  const tiles = docs.map(d => `<a class="tile" href="/d/${esc(d.id)}">
+  const KIND = { text: ['¶', 'Text'], sheet: ['▦', 'Tabelle'], slides: ['▭', 'Folien'], app: ['⧉', 'App'] }
+  const tiles = docs.map(d => { const k = KIND[d.kind] || KIND.text; return `<a class="tile" href="/d/${esc(d.id)}" data-kind="${esc(d.kind || 'text')}">
+      <div class="tile-top"><span class="kind-badge k-${esc(d.kind || 'text')}" title="${k[1]}">${k[0]}</span><span class="muted small">${k[1]}</span></div>
       <div class="tile-title">${esc(d.title)}</div>
       <div class="muted small">${esc(d.ownerName)} · ${when(d.updated)}${d.team ? ' · für alle' : ''}</div>
-      <div class="avs">${d.here.map(u => avatar(u)).join('')}</div></a>`).join('')
+      <div class="avs">${d.here.map(u => avatar(u)).join('')}</div></a>` }).join('')
   const mcpUrl = `${PUBLIC_URL}/mcp`
   return layout('Übersicht', `${top(me)}
 <main>
   <section>
-    <div class="section-head"><h2>Dokumente</h2>
-      <form class="inline" method="post" action="/docs"><input name="title" placeholder="Titel des neuen Dokuments" aria-label="Titel" required><button class="btn primary">Neu</button></form>
+    <div class="section-head"><h2>Werkzeuge</h2>
+      <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form>
     </div>
-    <div class="tiles">${tiles || '<p class="muted">Noch keine Dokumente. Lege eins an oder lass einen Agenten eins anlegen.</p>'}</div>
+    <div class="chips" id="chips"><button class="chip on" data-k="">Alle</button><button class="chip" data-k="text">Texte</button><button class="chip" data-k="sheet">Tabellen</button><button class="chip" data-k="slides">Folien</button><button class="chip" data-k="app">Apps</button></div>
+    <div class="tiles" id="tiles">${tiles || '<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p>'}</div>
   </section>
+  <script>document.getElementById('chips').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;for(const c of document.querySelectorAll('.chip'))c.classList.toggle('on',c===b);for(const t of document.querySelectorAll('#tiles .tile'))t.hidden=!!b.dataset.k&&t.dataset.kind!==b.dataset.k}</script>
 
   <section id="verbinden">
     <h2>Agenten verbinden</h2>
@@ -100,52 +104,6 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
 </main>`)
 }
 
-export function editor ({ me, meta, owner, isOwner, editors, people, popout }) {
-  const cfg = { docId: meta.id, me: { id: me.id, name: me.name, color: me.color }, title: meta.title }
-  const shareOpts = people.filter(p => p.id !== owner?.id && !editors.some(e => e.id === p.id))
-  return layout(meta.title, `
-<div class="app" id="app">
-  <header class="top doc">
-    ${popout ? '' : '<a class="btn ghost small" href="/" title="Zur Übersicht">←</a>'}
-    ${isOwner ? `<form class="title-form" method="post" action="/d/${esc(meta.id)}/settings"><input class="title" name="title" value="${esc(meta.title)}" aria-label="Titel"></form>` : `<span class="title">${esc(meta.title)}</span>`}
-    <div class="spacer"></div>
-    <div class="avs" id="presence"></div>
-    <span class="status" id="status" title="Verbindung">●</span>
-    <div class="seg" role="group" aria-label="Ansicht">
-      <button class="btn small" data-view="edit">Schreiben</button><button class="btn small" data-view="split">Beides</button><button class="btn small" data-view="preview">Vorschau</button>
-    </div>
-    <button class="btn small" data-panel="comments">Kommentare <span id="ccount"></span></button>
-    <button class="btn small" data-panel="versions">Versionen</button>
-    <button class="btn small" data-panel="share">Teilen</button>
-    <button class="btn ghost small" id="fullscreen" title="Vollbild">⤢</button>
-    ${popout ? '' : '<button class="btn ghost small" id="popout" title="In eigenem Fenster lösen">⧉</button>'}
-  </header>
-  <div class="work view-split" id="work">
-    <div class="pane editor-pane" id="editor"></div>
-    <div class="pane preview-pane md" id="preview"></div>
-    <aside class="side" id="side" hidden>
-      <section data-p="comments" hidden>
-        <h3>Kommentare</h3>
-        <form id="cform" class="stack"><div class="quote small muted" id="cquote" hidden></div>
-          <textarea id="ctext" rows="3" placeholder="Kommentar schreiben. Markiere vorher Text, um dich darauf zu beziehen."></textarea>
-          <button class="btn primary small">Kommentieren</button></form>
-        <div id="clist" class="stack"></div>
-      </section>
-      <section data-p="versions" hidden><h3>Versionen</h3><div id="vlist" class="stack"></div></section>
-      <section data-p="share" hidden>
-        <h3>Teilen</h3>
-        <p class="small">Besitzer:in: ${esc(owner?.name)}</p>
-        ${isOwner ? `
-        <form method="post" action="/d/${esc(meta.id)}/settings" class="stack">
-          <label class="check"><input type="checkbox" ${meta.team ? 'checked' : ''} onchange="this.form.team.value=this.checked?'1':'0';this.form.submit()"> Für alle im Team</label>
-          <input type="hidden" name="team" value="${meta.team ? '1' : '0'}"></form>
-        <div class="stack">${editors.map(e => `<form method="post" action="/d/${esc(meta.id)}/settings" class="row">${avatar(e)} ${esc(e.name)}<span class="spacer"></span><input type="hidden" name="remove" value="${esc(e.id)}"><button class="btn ghost small">Entfernen</button></form>`).join('')}</div>
-        ${shareOpts.length ? `<form method="post" action="/d/${esc(meta.id)}/settings" class="row"><select name="add">${shareOpts.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small">Hinzufügen</button></form>` : ''}
-        <p class="muted small">Agenten arbeiten im Auftrag einer Person und haben deren Rechte.</p>
-        <form method="post" action="/d/${esc(meta.id)}/settings" id="delform"><input type="hidden" name="delete" value="1"><button class="btn danger small" type="button" id="delbtn">Dokument löschen</button></form>
-        ` : `<p class="muted small">${meta.team ? 'Für alle im Team sichtbar.' : 'Mit dir geteilt.'}</p>`}
-      </section>
-    </aside>
-  </div>
-</div>`, { bodyClass: 'full', script: `<script>window.WK=${json(cfg)}</script><script type="module" src="/static/editor.js"></script>` })
+export function editor ({ title, cfg }) {
+  return layout(title, '<div id="root" class="root"></div>', { bodyClass: 'full', script: `<script>window.WK=${json(cfg)}</script><script type="module" src="/static/editor.js"></script>` })
 }

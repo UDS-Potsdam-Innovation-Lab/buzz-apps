@@ -23,13 +23,50 @@ export const isOwner = (actor, meta) => principalOf(actor)?.id === meta.owner
 export const listDocs = actor => Object.values(db().docs).filter(m => canAccess(actor, m)).sort((a, b) => b.updated - a.updated)
 export const getMeta = id => db().docs[id]
 
-export function createDoc (actor, title, markdown = '') {
+export const KINDS = {
+  text: { label: 'Text', plural: 'Texte', icon: '¶' },
+  sheet: { label: 'Tabelle', plural: 'Tabellen', icon: '▦' },
+  slides: { label: 'Folien', plural: 'Folien', icon: '▭' },
+  app: { label: 'App', plural: 'Apps', icon: '⧉' }
+}
+export const kindOf = meta => (meta && KINDS[meta.kind] ? meta.kind : 'text')
+
+// Inhalt eines Raums als Zeichenkette (für Versionen und zum Lesen)
+export function serialize (room) {
+  if (room.kind === 'sheet') return JSON.stringify(room.cells.toJSON())
+  if (room.kind === 'slides') return JSON.stringify(room.slides.toArray().map(m => m.toJSON()))
+  return room.text.toString()
+}
+// Setzt den Inhalt aus serialize() zurück
+export function restoreContent (room, data, origin) {
+  room.doc.transact(() => {
+    if (room.kind === 'sheet') {
+      const cells = JSON.parse(data || '{}')
+      for (const k of [...room.cells.keys()]) if (!(k in cells)) room.cells.delete(k)
+      for (const [k, v] of Object.entries(cells)) if (room.cells.get(k) !== v) room.cells.set(k, v)
+    } else if (room.kind === 'slides') {
+      room.slides.delete(0, room.slides.length)
+      room.slides.push(JSON.parse(data || '[]').map(slideMap))
+    } else {
+      room.text.delete(0, room.text.length)
+      room.text.insert(0, data || '')
+    }
+  }, origin)
+}
+export function slideMap (obj) {
+  const m = new Y.Map()
+  for (const [k, v] of Object.entries({ id: newId(), layout: 'text', title: '', body: '', notes: '', ...obj })) m.set(k, v)
+  return m
+}
+
+export function createDoc (actor, title, initial = '', kind = 'text') {
   const owner = principalOf(actor)
   const id = newId()
-  db().docs[id] = { id, title: title || 'Ohne Titel', owner: owner.id, team: false, editors: [], created: now(), updated: now() }
+  if (!KINDS[kind]) kind = 'text'
+  db().docs[id] = { id, kind, title: title || 'Ohne Titel', owner: owner.id, team: false, editors: [], created: now(), updated: now() }
   save()
   const room = getRoom(id)
-  if (markdown) room.doc.transact(() => room.text.insert(0, markdown), { actor: actor.id })
+  if (initial) restoreContent(room, typeof initial === 'string' ? initial : JSON.stringify(initial), { actor: actor.id })
   addVersion(room, [actor.id], 'Angelegt')
   return db().docs[id]
 }
@@ -50,7 +87,15 @@ export function getRoom (id) {
   try { Y.applyUpdate(doc, fs.readFileSync(path.join(DOCS, `${id}.bin`))) } catch {}
   const awareness = new awarenessProtocol.Awareness(doc)
   awareness.setLocalState(null)
-  room = { id, doc, awareness, text: doc.getText('md'), comments: doc.getArray('comments'), conns: new Map(), agents: new Map(), editors: new Set(), lastVersion: 0, saveTimer: null }
+  room = {
+    id, kind: kindOf(db().docs[id]), doc, awareness,
+    text: doc.getText('md'), // Text: Markdown; App: HTML-Code
+    cells: doc.getMap('cells'), // Tabelle: "A1" -> Rohwert
+    slides: doc.getArray('slides'), // Folien: Y.Map je Folie
+    data: doc.getMap('data'), // App: gemeinsamer Speicher
+    comments: doc.getArray('comments'),
+    conns: new Map(), agents: new Map(), editors: new Set(), lastVersion: 0, saveTimer: null
+  }
   rooms.set(id, room)
 
   doc.on('update', (update, origin) => {
@@ -96,7 +141,7 @@ export function versions (id) {
 }
 function addVersion (room, actorIds, note = '') {
   const list = versions(room.id)
-  const text = room.text.toString()
+  const text = serialize(room)
   if (list.length && list[list.length - 1].text === text) { room.editors.clear(); return }
   const by = actorIds.map(a => person(a)).filter(Boolean).map(p => ({ id: p.id, name: p.name, kind: p.kind }))
   list.push({ v: (list.at(-1)?.v || 0) + 1, at: now(), by, note, text })
@@ -147,7 +192,15 @@ export function handleConnection (ws, docId, actor) {
 }
 
 // ---------- Agenten: Präsenz und sichtbares Schreiben ----------
+// Fokus für Tabellen und Folien: z. B. { cells: ["B2","B3"] } oder { slide: "<id>" }
+export function agentFocus (docId, actor, focus) { setAgentState(getRoom(docId), actor, { focus }) }
+
 function agentPresence (room, actor, index, length = 0) {
+  const pos = i => JSON.parse(JSON.stringify(Y.createRelativePositionFromTypeIndex(room.text, Math.max(0, Math.min(i, room.text.length)))))
+  setAgentState(room, actor, { cursor: { anchor: pos(index), head: pos(index + length) } })
+}
+
+function setAgentState (room, actor, extra) {
   let a = room.agents.get(actor.id)
   if (!a) {
     const aw = new awarenessProtocol.Awareness(new Y.Doc())
@@ -155,11 +208,10 @@ function agentPresence (room, actor, index, length = 0) {
     a = { aw, timer: null }
     room.agents.set(actor.id, a)
   }
-  const pos = i => JSON.parse(JSON.stringify(Y.createRelativePositionFromTypeIndex(room.text, Math.max(0, Math.min(i, room.text.length)))))
   const owner = principalOf(actor)
   a.aw.setLocalState({
     user: { name: actor.name, color: actor.color, colorLight: actor.color + '33', kind: 'agent', for: owner?.name },
-    cursor: { anchor: pos(index), head: pos(index + length) }
+    ...extra
   })
   awarenessProtocol.applyAwarenessUpdate(room.awareness, awarenessProtocol.encodeAwarenessUpdate(a.aw, [a.aw.clientID]), 'agent')
   clearTimeout(a.timer)
@@ -199,12 +251,66 @@ export async function agentWrite (docId, actor, from, to, text) {
   return room.text.toString()
 }
 
+// Tabelle: Zellen setzen, Agent sichtbar Zelle für Zelle
+export async function agentSetCells (docId, actor, cells) {
+  const room = getRoom(docId)
+  const origin = { actor: actor.id }
+  const keys = Object.keys(cells)
+  const watchers = room.conns.size > 0
+  for (let i = 0; i < keys.length; i += watchers ? 4 : keys.length) {
+    const part = keys.slice(i, i + (watchers ? 4 : keys.length))
+    setAgentState(room, actor, { focus: { cells: part } })
+    room.doc.transact(() => {
+      for (const k of part) { const v = cells[k]; if (v === '' || v == null) room.cells.delete(k); else room.cells.set(k, String(v)) }
+    }, origin)
+    if (watchers) await sleep(120)
+  }
+  addVersion(room, [actor.id])
+}
+
+// Folien: Operationen add/update/delete/move
+export async function agentSlides (docId, actor, ops) {
+  const room = getRoom(docId)
+  const origin = { actor: actor.id }
+  const watchers = room.conns.size > 0
+  const idx = id => room.slides.toArray().findIndex(m => m.get('id') === id)
+  const done = []
+  for (const op of ops) {
+    room.doc.transact(() => {
+      if (op.op === 'add') {
+        const at = op.after ? idx(op.after) + 1 : (op.index ?? room.slides.length)
+        const m = slideMap(op.slide || {})
+        room.slides.insert(Math.max(0, Math.min(at, room.slides.length)), [m])
+        done.push({ op: 'add', id: m.get('id') })
+        setAgentState(room, actor, { focus: { slide: m.get('id') } })
+      } else if (op.op === 'update') {
+        const i = idx(op.id); if (i < 0) throw new Error(`Folie ${op.id} nicht gefunden`)
+        const m = room.slides.get(i)
+        for (const [k, v] of Object.entries(op.slide || {})) if (k !== 'id') m.set(k, v)
+        done.push({ op: 'update', id: op.id })
+        setAgentState(room, actor, { focus: { slide: op.id } })
+      } else if (op.op === 'delete') {
+        const i = idx(op.id); if (i < 0) throw new Error(`Folie ${op.id} nicht gefunden`)
+        room.slides.delete(i, 1); done.push({ op: 'delete', id: op.id })
+      } else if (op.op === 'move') {
+        const i = idx(op.id); if (i < 0) throw new Error(`Folie ${op.id} nicht gefunden`)
+        const obj = room.slides.get(i).toJSON(); room.slides.delete(i, 1)
+        room.slides.insert(Math.max(0, Math.min(op.index, room.slides.length)), [slideMap(obj)])
+        done.push({ op: 'move', id: op.id })
+      } else throw new Error(`Unbekannte Operation ${op.op}`)
+    }, origin)
+    if (watchers) await sleep(250)
+  }
+  addVersion(room, [actor.id])
+  return done
+}
+
 export function addComment (docId, actor, quote, body) {
   const room = getRoom(docId)
   const c = new Y.Map()
   const entry = { id: newId(), author: actor.id, name: actor.name, kind: actor.kind, color: actor.color, quote: quote || '', text: body, at: now(), resolved: false }
   room.doc.transact(() => { for (const [k, v] of Object.entries(entry)) c.set(k, v); room.comments.push([c]) }, { actor: actor.id })
-  const i = quote ? room.text.toString().indexOf(quote) : -1
+  const i = quote && (room.kind === 'text' || room.kind === 'app') ? room.text.toString().indexOf(quote) : -1
   if (actor.kind === 'agent' && i >= 0) agentPresence(room, actor, i, quote.length)
   return entry
 }
