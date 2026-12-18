@@ -28,12 +28,14 @@ app.use(cookieParser())
 app.use('/static/fonts', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() })
 app.use('/static', express.static(new URL('../dist', import.meta.url).pathname, { maxAge: '1h' }))
 app.get('/healthz', (_, res) => res.json({ ok: true }))
+app.get('/healthz/headers', (req, res) => res.json(Object.fromEntries(Object.entries(req.headers).filter(([k]) => /^(host|x-forwarded|cf-|x-real|forwarded|origin|referer)/.test(k) && k !== 'cf-access-jwt-assertion'))))
 
 // Alte Adresse (direkt auf den Ursprung): Seiten im Browser auf die öffentliche Adresse umleiten.
 // Sonst fehlen dort Anmeldung und Live-Verbindung (Cookies gelten nur für die öffentliche Adresse).
 // Schnittstellen (/mcp, /api, OAuth, WebSockets) bleiben unter beiden Adressen erreichbar.
 const PUBLIC_HOST = new URL(URL_).host
 app.use((req, res, next) => {
+  if (process.env.OLD_HOST_REDIRECT !== '1') return next()
   const host = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim()
   if (!host || host === PUBLIC_HOST || /^(localhost|127\.|\[::1\])/.test(host)) return next()
   if ((req.method === 'GET' || req.method === 'HEAD') && /text\/html/.test(req.get('accept') || '') && !/^\/(mcp|api|oauth|\.well-known|authorize|token|register)\b/.test(req.path)) {
