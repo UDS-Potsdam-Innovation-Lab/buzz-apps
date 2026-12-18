@@ -2,6 +2,13 @@
 // art: neu | besser | behoben
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Audio-Huddles',
+    punkte: [
+      ['neu', 'In jedem Dokument „Huddle“: wer gerade im selben Dokument ist, kann mitsprechen. Bis zu 6 Personen, Stummschalten, Sprech-Anzeige an den Avataren.'],
+      ['neu', 'Der Ton läuft direkt zwischen den Browsern (WebRTC); der Hub vermittelt nur die Verbindung und speichert nichts.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Bessere Apps',
     punkte: [
       ['neu', 'Leitfaden für Agenten (Werkzeug app_guide): was in Apps geht, die Schnittstelle collabhub und Gestaltungsregeln. Nach dem Vorbild von nod.'],

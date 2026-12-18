@@ -15,6 +15,7 @@ import * as pages from './pages.js'
 import * as audit from './audit.js'
 import * as sheetio from './sheetio.js'
 import * as slidesio from './slidesio.js'
+import { handleHuddle } from './huddle.js'
 import { APP_BASE } from '../shared/app-guide.js'
 import { policyOf, toolBlocked, DEFAULT_POLICY } from '../shared/policy.js'
 
@@ -393,10 +394,11 @@ app.delete('/mcp', bearer, noSession)
 // ---------- Server + WebSocket ----------
 const server = http.createServer(app)
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 })
+const hwss = new WebSocketServer({ noServer: true, maxPayload: 128 * 1024 })
 server.on('upgrade', (req, socket, head) => {
-  const m = /^\/ws\/([a-f0-9]+)(?:\?.*)?$/.exec(req.url || '')
+  const m = /^\/(ws|huddle)\/([a-f0-9]+)(?:\?.*)?$/.exec(req.url || '')
   const cookies = Object.fromEntries((req.headers.cookie || '').split(';').map(c => c.trim().split('=').map(decodeURIComponent)).filter(p => p.length === 2))
-  const meta = m && docs.getMeta(m[1])
+  const meta = m && docs.getMeta(m[2])
   const token = new URL(req.url, URL_).searchParams.get('t')
   const origin = req.headers.origin
   // Mit Einbett-Schlüssel (MCP App) von jedem Ursprung, mit Cookie nur vom eigenen
@@ -405,6 +407,7 @@ server.on('upgrade', (req, socket, head) => {
     socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
     return socket.destroy()
   }
+  if (m[1] === 'huddle') return hwss.handleUpgrade(req, socket, head, ws => handleHuddle(ws, meta.id, who))
   wss.handleUpgrade(req, socket, head, ws => docs.handleConnection(ws, meta.id, who))
 })
 server.listen(PORT, () => console.log(`KI-CollabHub auf ${URL_} (Port ${PORT})`))

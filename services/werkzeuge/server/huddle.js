@@ -1,0 +1,46 @@
+// Audio-Huddles je Dokument: der Server vermittelt nur die WebRTC-Verabredung (Signalisierung),
+// der Ton läuft direkt zwischen den Browsern.
+import crypto from 'node:crypto'
+
+const rooms = new Map() // docId -> Map(peerId -> { ws, person, joined, muted })
+
+const pub = (id, p) => ({ id, name: p.person.name, color: p.person.color, joined: p.joined, muted: p.muted })
+function send (ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)) }
+function broadcast (room, msg, except) { for (const [id, p] of room) if (id !== except) send(p.ws, msg) }
+const roster = room => [...room].map(([id, p]) => pub(id, p))
+
+export function handleHuddle (ws, docId, person) {
+  if (!rooms.has(docId)) rooms.set(docId, new Map())
+  const room = rooms.get(docId)
+  const id = crypto.randomBytes(6).toString('hex')
+  const me = { ws, person, joined: false, muted: false }
+  room.set(id, me)
+  send(ws, { type: 'welcome', id, peers: roster(room) })
+  broadcast(room, { type: 'roster', peers: roster(room) }, id)
+  ws.on('message', raw => {
+    let m
+    try { m = JSON.parse(String(raw)) } catch { return }
+    if (m.type === 'join' || m.type === 'leave') {
+      me.joined = m.type === 'join'
+      if (me.joined) me.muted = false
+      broadcast(room, { type: m.type, from: id }, id)
+      broadcast(room, { type: 'roster', peers: roster(room) })
+    } else if (m.type === 'mute') {
+      me.muted = !!m.muted
+      broadcast(room, { type: 'roster', peers: roster(room) })
+    } else if (m.type === 'signal' && typeof m.to === 'string' && room.has(m.to) && me.joined) {
+      const data = JSON.stringify(m.data ?? null)
+      if (data.length < 64000) send(room.get(m.to).ws, { type: 'signal', from: id, data: m.data })
+    } else if (m.type === 'speaking') {
+      broadcast(room, { type: 'speaking', from: id, on: !!m.on }, id)
+    }
+  })
+  ws.on('close', () => {
+    room.delete(id)
+    if (me.joined) broadcast(room, { type: 'leave', from: id })
+    broadcast(room, { type: 'roster', peers: roster(room) })
+    if (!room.size) rooms.delete(docId)
+  })
+}
+
+export const huddleSize = docId => [...(rooms.get(docId)?.values() || [])].filter(p => p.joined).length

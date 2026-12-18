@@ -68,6 +68,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
       ${cfg.isOwner && !cfg.embed ? `<form class="title-form" method="post" action="/d/${esc(cfg.docId)}/settings"><input class="title" name="title" value="${esc(cfg.title)}" aria-label="Titel"></form>` : `<span class="title">${esc(cfg.title)}</span>`}
       <div class="spacer"></div>
       <div class="avs" id="presence"></div>
+      ${cfg.embed ? '' : '<button class="btn small huddle-btn" id="huddle-btn" hidden>Huddle</button>'}
       <span class="status" id="status" title="Verbindung">●</span>
       ${views ? `<div class="seg" role="group" aria-label="Ansicht">${views.map(([v, l]) => `<button class="btn small" data-view="${v}">${l}</button>`).join('')}</div>` : ''}
       <span class="tools" id="kind-tools"></span>
@@ -77,6 +78,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
       <button class="btn ghost small" id="fullscreen" title="Vollbild">⤢</button>
       <button class="btn ghost small" id="popout" title="${cfg.embed ? 'Im Browser öffnen' : 'In eigenem Fenster lösen'}">⧉</button>
     </header>
+    ${cfg.embed ? '' : '<div class="huddle-bar" id="huddle-bar" hidden></div>'}
     <div class="work" id="work"></div>
     <aside class="side" id="side" hidden>
       <section data-p="comments" hidden>
@@ -260,6 +262,7 @@ export function shell (root, cfg, conn, { views, narrowView } = {}) {
     ctx.initView = () => set(mode)
   }
   ctx.tools = $('#kind-tools', app)
+  if (!cfg.embed) import('./huddle.js').then(m => m.mountHuddle(ctx)).catch(e => console.warn('huddle', e))
   if (!cfg.embed) { const want = new URLSearchParams(location.search).get('panel'); if (want) setTimeout(() => app.querySelector(`[data-panel="${CSS.escape(want)}"]`)?.click(), 0) }
   return ctx
 }

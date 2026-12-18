@@ -271,3 +271,17 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent-text); }
 .changes .badge { flex: none; min-width: 72px; justify-content: center; text-align: center; }
 .chg-neu { background: var(--main-10); border-color: var(--main); }
 .chg-behoben { opacity: .8; }
+
+/* Audio-Huddle */
+.huddle-btn .hcount { display: inline-grid; place-items: center; min-width: 18px; height: 18px; margin-left: 4px; border-radius: 9px; background: var(--on-main); color: var(--main); font-size: 11px; }
+.huddle-btn.live { color: var(--on-main); background: var(--main); }
+.huddle-btn.live::first-letter { color: #e5484d; }
+.huddle-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--main-10); }
+.huddle-bar .hlabel { font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.huddle-bar .hpeople { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.huddle-bar .hp { position: relative; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--c); color: #fff; font-size: 11px; font-weight: 600; transition: box-shadow .12s; }
+.huddle-bar .hp.talk { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--main); }
+.huddle-bar .hp.muted { opacity: .6; }
+.huddle-bar .hp i { position: absolute; right: -4px; bottom: -4px; font-style: normal; font-size: 11px; background: var(--bg); color: var(--danger); border-radius: 50%; line-height: 1; padding: 1px; }
+.huddle-bar .hn { font-size: 13px; margin-right: 6px; }
+@media (prefers-reduced-motion: reduce) { .huddle-bar .hp { transition: none; } }
