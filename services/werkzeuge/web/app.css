@@ -134,6 +134,8 @@ form.inline { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; } form.inline
 .chip { font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: .02em; padding: 6px 14px; border-radius: 999px; border: 0; background: var(--gray); color: var(--text); cursor: pointer; }
 .chip:hover { background: var(--gray-hover); }
 .chip.on { background: var(--text); color: var(--bg); }
+.filters { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; }
+.chip .n { opacity: .6; margin-left: 2px; }
 .tools { display: flex; gap: 6px; }
 .tile[hidden] { display: none; }
 

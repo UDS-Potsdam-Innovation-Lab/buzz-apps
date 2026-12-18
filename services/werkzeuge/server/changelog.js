@@ -4,6 +4,14 @@
 // Wo ein Bild oder Clip etwas besser erklärt als Text, gehört eins dazu (Jans Wunsch).
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'Filter: Meine und mit mir geteilt',
+    medien: [{ hell: 'filter-light.webp', dunkel: 'filter-dark.webp', alt: 'Übersicht mit den Filtern Alle, Meine und Mit mir geteilt neben der Auswahl nach Art.' }],
+    punkte: [
+      ['neu', 'Auf der Übersicht lässt sich filtern: Alle, Meine (selbst angelegt) oder Mit mir geteilt (für alle freigegeben oder mich eingeladen). Die Zahlen zeigen, wie viele es jeweils sind.'],
+      ['besser', 'Der Filter lässt sich mit der Auswahl nach Art kombinieren und bleibt beim nächsten Besuch eingestellt.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'XVERWEIS, FILTER, SORTIEREN und EINDEUTIG',
     medien: [{ hell: 'dynamisch-light.webp', dunkel: 'dynamisch-dark.webp', alt: 'Tabelle mit FILTER, SORTIEREN und EINDEUTIG: die Ergebnisse laufen kursiv in die Nachbarzellen über.' }],
     punkte: [
