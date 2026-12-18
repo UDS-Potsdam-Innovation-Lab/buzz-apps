@@ -83,7 +83,7 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink, activity 
   <div class="hero">${heroArt()}<span class="badge">Menschen + Agenten</span><h1>Hallo ${esc(String(me.name || '').split(/\s+/)[0])}</h1><p class="muted">Woran arbeiten wir heute?</p></div>
   <section>
     <div class="section-head"><h2>Werkzeuge</h2>
-      <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form><label class="btn" title="Excel-, ODS- oder CSV-Datei als neue Tabelle übernehmen">↑ Importieren<input type="file" id="importfile" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv" hidden></label><span class="muted small" id="importstatus" role="status"></span>
+      <form class="inline" method="post" action="/docs"><select name="kind" aria-label="Art"><option value="text">¶ Text</option><option value="sheet">▦ Tabelle</option><option value="slides">▭ Folien</option><option value="app">⧉ App</option></select><input name="title" placeholder="Titel" aria-label="Titel" required><button class="btn primary">Neu</button></form><label class="btn" title="Excel-, ODS- oder CSV-Datei als Tabelle, PowerPoint als Folien übernehmen">↑ Importieren<input type="file" id="importfile" accept=".xlsx,.xlsm,.xls,.ods,.csv,.tsv,.pptx" hidden></label><span class="muted small" id="importstatus" role="status"></span>
     </div>
     <div class="chips" id="chips"><button class="chip on" data-k="">Alle</button><button class="chip" data-k="text">Texte</button><button class="chip" data-k="sheet">Tabellen</button><button class="chip" data-k="slides">Folien</button><button class="chip" data-k="app">Apps</button></div>
     <div class="tiles" id="tiles">${tiles || `<div class="empty">${emptyArt()}<p class="muted">Noch nichts da. Lege etwas an oder lass einen Agenten etwas anlegen.</p></div>`}</div>
@@ -157,6 +157,7 @@ const TOOLS = [
   ['rename', 'Titel ändern', 'ändert'],
   ['export_table', 'Tabelle als CSV, Links für xlsx/csv', 'liest'],
   ['import_table', 'Tabelle aus CSV oder xlsx anlegen', 'ändert'],
+  ['export_slides / import_slides', 'Folien als PowerPoint exportieren bzw. aus pptx anlegen', 'liest/ändert'],
   ['share', 'für das Team oder eine Person freigeben', 'ändert']
 ]
 export function help ({ me }) {

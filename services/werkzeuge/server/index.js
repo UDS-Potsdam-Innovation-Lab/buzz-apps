@@ -14,6 +14,7 @@ import * as kv from './kv.js'
 import * as pages from './pages.js'
 import * as audit from './audit.js'
 import * as sheetio from './sheetio.js'
+import * as slidesio from './slidesio.js'
 import { policyOf, toolBlocked, DEFAULT_POLICY } from '../shared/policy.js'
 
 const PORT = Number(process.env.PORT || 3000)
@@ -221,21 +222,36 @@ app.post('/d/:id/copy', needLogin, form, sameOrigin, (req, res) => {
 })
 
 // Tabellen: Export als xlsx/csv, Import aus xlsx/xls/ods/csv
-app.get('/d/:id/export.:fmt', needLogin, (req, res) => {
+app.get('/d/:id/export.:fmt', needLogin, async (req, res) => {
   const meta = docs.getMeta(req.params.id)
-  if (!meta || !docs.canAccess(req.person, meta) || docs.kindOf(meta) !== 'sheet') return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist keine Tabelle.'))
-  const cells = docs.getRoom(meta.id).cells.toJSON()
+  if (!meta || !docs.canAccess(req.person, meta)) return res.status(404).send(pages.message('Nicht gefunden', 'Das gibt es nicht oder es ist nicht mit dir geteilt.'))
+  const kind = docs.kindOf(meta)
+  const fmtOk = { sheet: ['xlsx', 'csv'], slides: ['pptx'] }[kind] || []
+  if (!fmtOk.includes(req.params.fmt)) return res.status(404).send(pages.message('Nicht möglich', 'Dieses Format gibt es für diese Art nicht.'))
   const name = (meta.title || 'Tabelle').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'Tabelle'
   const fmt = req.params.fmt
-  if (fmt !== 'xlsx' && fmt !== 'csv') return res.status(404).send('Unbekanntes Format')
   audit.log(req.person, { tool: 'export', doc: meta.id, via: 'web', note: fmt })
-  res.set('Content-Disposition', `attachment; filename="tabelle.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}.${fmt}`)
+  res.set('Content-Disposition', `attachment; filename="${kind === 'slides' ? 'folien' : 'tabelle'}.${fmt}"; filename*=UTF-8''${encodeURIComponent(name)}.${fmt}`)
+  if (fmt === 'pptx') {
+    res.type('application/vnd.openxmlformats-officedocument.presentationml.presentation')
+    try { (await slidesio.toPptx(docs.getRoom(meta.id).slides.toArray().map(m => m.toJSON()))).pipe(res) } catch (e) { res.status(500).type('text/plain').send('Export fehlgeschlagen: ' + e.message) }
+    return
+  }
+  const cells = docs.getRoom(meta.id).cells.toJSON()
   if (fmt === 'csv') return res.type('text/csv; charset=utf-8').send(sheetio.toCsv(cells))
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(sheetio.toXlsx(cells, meta.title))
 })
 app.post('/import', needLogin, sameOrigin, express.raw({ type: () => true, limit: '10mb' }), (req, res) => {
   const filename = decodeURIComponent(String(req.get('x-filename') || 'Import.xlsx'))
-  if (!/\.(xlsx|xlsm|xls|ods|csv|tsv)$/i.test(filename)) return res.status(400).json({ error: 'Bitte eine Datei .xlsx, .xls, .ods oder .csv wählen.' })
+  if (!/\.(xlsx|xlsm|xls|ods|csv|tsv|pptx)$/i.test(filename)) return res.status(400).json({ error: 'Bitte eine Datei .xlsx, .xls, .ods, .csv oder .pptx wählen.' })
+  if (/\.pptx$/i.test(filename)) {
+    let d
+    try { d = slidesio.fromPptx(req.body) } catch { return res.status(400).json({ error: 'Die PowerPoint-Datei ließ sich nicht lesen.' }) }
+    if (!d.slides.length) return res.status(400).json({ error: 'Keine Folien gefunden.' })
+    const m = docs.createDoc(req.person, filename.replace(/\.[^.]+$/, '') || 'Import', JSON.stringify(d.slides), 'slides')
+    audit.log(req.person, { tool: 'import', doc: m.id, via: 'web', note: filename })
+    return res.json({ id: m.id, url: `/d/${m.id}`, notes: d.notes })
+  }
   let r
   try { r = sheetio.fromFile(req.body, filename) } catch (e) { return res.status(400).json({ error: 'Die Datei ließ sich nicht lesen.' }) }
   const title = filename.replace(/\.[^.]+$/, '') || 'Import'

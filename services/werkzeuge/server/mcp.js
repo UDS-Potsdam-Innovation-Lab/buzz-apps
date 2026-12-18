@@ -8,6 +8,7 @@ import * as docs from './docs.js'
 import * as audit from './audit.js'
 import { computeAll, display, parseRef, colName } from '../shared/formula.js'
 import * as sheetio from './sheetio.js'
+import * as slidesio from './slidesio.js'
 
 const ok = (data, extra = {}) => ({ content: [{ type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }], ...extra })
 const fail = (msg) => ({ content: [{ type: 'text', text: msg }], isError: true })
@@ -79,7 +80,7 @@ function view () {
 }
 
 // Nur lesende Werkzeuge: Clients dürfen sie ohne Rückfrage erlauben, sie landen nicht im Protokoll
-const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table'])
+const READ = new Set(['whoami', 'list', 'read', 'open', 'history', 'search', 'activity', 'export_table', 'export_slides'])
 const DESTRUCTIVE = new Set(['write', 'restore'])
 
 export function buildServer (actor, { via = 'mcp' } = {}) {
@@ -267,6 +268,20 @@ export function buildServer (actor, { via = 'mcp' } = {}) {
     const r = csv != null ? sheetio.fromFile(Buffer.from(csv, 'utf8'), 'import.csv') : sheetio.fromFile(Buffer.from(base64, 'base64'), filename || 'import.xlsx', sheet)
     const meta = docs.createDoc(actor, title, r.cells, 'sheet')
     return opened(meta, JSON.stringify({ id: meta.id, art: 'sheet', link: link(meta.id), zellen: Object.keys(r.cells).length, blaetter: r.sheets, hinweise: r.notes }, null, 2))
+  }, withUi)
+
+  tool('export_slides', 'Folien als PowerPoint: gibt den Download-Link (pptx) zurück, den Menschen öffnen können.', { id: z.string() }, async ({ id }) => {
+    const meta = need(id, ['slides'])
+    return ok({ titel: meta.title, pptx: `${PUBLIC_URL}/d/${id}/export.pptx`, hinweis: 'Sprechernotizen sind im Export noch nicht enthalten.' })
+  })
+
+  tool('import_slides', 'Folien aus einer PowerPoint-Datei (pptx, Base64) anlegen: Titel, Texte, Stichpunkte und Sprechernotizen werden zu Folien. Bilder werden nicht übernommen.', {
+    title: z.string(), base64: z.string().max(40_000_000)
+  }, async ({ title, base64 }) => {
+    const d = slidesio.fromPptx(Buffer.from(base64, 'base64'))
+    if (!d.slides.length) return fail('Keine Folien gefunden.')
+    const meta = docs.createDoc(actor, title, JSON.stringify(d.slides), 'slides')
+    return opened(meta, JSON.stringify({ id: meta.id, art: 'slides', link: link(meta.id), folien: d.slides.length, hinweise: d.notes }, null, 2))
   }, withUi)
 
   // ---------- Folien ----------

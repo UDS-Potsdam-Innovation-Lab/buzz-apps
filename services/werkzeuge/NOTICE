@@ -5,5 +5,8 @@ Enthält Code aus folgenden Projekten (jeweils Apache License 2.0, https://www.a
   Copyright Cloudflare, Inc.
   shared/vendor/cf-formula.js (aus packages/bundled-blueprints/blueprints/workspace-sheets/files/lib/formula.ts,
   von TypeScript nach JavaScript übersetzt)
+  server/vendor/cf-pptx.js (aus packages/bundled-blueprints/libraries/pptx und libraries/zip, gebündelt)
+- nod (n8n), https://github.com/n8n-io/nod
+  Vorbild für den PowerPoint-Import (server/slidesio.js, eigene Umsetzung nach src/web/components/attachment-slides.tsx)
 
 Genutzte Bibliotheken mit eigener Lizenz stehen in package.json (u. a. @e965/xlsx, SheetJS Community Edition, Apache-2.0).

@@ -36,7 +36,11 @@ export function mount (ctx) {
   const rail = work.querySelector('#rail')
   const stage = work.querySelector('#stage')
   const insp = work.querySelector('#insp')
-  ctx.tools.innerHTML = '<button class="btn small" id="addslide">+ Folie</button><button class="btn small primary" id="present">Präsentieren</button>'
+  {
+    const cfg = ctx.cfg || {}
+    const base = cfg.embed ? (cfg.base || '') : ''
+    ctx.tools.innerHTML = `<button class="btn small" id="addslide">+ Folie</button><a class="btn small" href="${base}/d/${encodeURIComponent(cfg.docId || '')}/export.pptx" target="_blank" rel="noopener" title="Als PowerPoint herunterladen">↓ pptx</a><button class="btn small primary" id="present">Präsentieren</button>`
+  }
   let current = null
   let peers = []
   const list = () => slides.toArray()

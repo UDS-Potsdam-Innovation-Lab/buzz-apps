@@ -2,6 +2,14 @@
 // art: neu | besser | behoben
 export const CHANGELOG = [
   {
+    datum: '2026-12-18', titel: 'PowerPoint',
+    punkte: [
+      ['neu', 'Folien als PowerPoint herunterladen („↓ pptx“). Renderer aus Cloudflare OS.'],
+      ['neu', 'PowerPoint importieren: Titel, Texte, Stichpunkte, zwei Spalten und Sprechernotizen werden zu Folien (Bilder noch nicht).'],
+      ['neu', 'Für Agenten: Werkzeuge import_slides und export_slides.']
+    ]
+  },
+  {
     datum: '2026-12-18', titel: 'Tabellen wie in Excel',
     punkte: [
       ['neu', 'Rund 140 Excel-Funktionen (SVERWEIS, SUMMEWENNS, WENNFEHLER, INDEX/VERGLEICH, Datum, Text …), deutsch mit „;“ oder englisch mit „,“. Rechenkern aus Cloudflare OS.'],
