@@ -1,5 +1,10 @@
 // Serverseitige Seiten. Alles, was von Nutzer:innen kommt, wird escaped.
+import fs from 'node:fs'
+import crypto from 'node:crypto'
 import { PUBLIC_URL } from './auth.js'
+
+// Versionskennung der gebauten Dateien, damit Cloudflare nach einem Deploy keine alten Stände ausliefert.
+const V = (() => { try { const h = crypto.createHash('sha1'); for (const f of ['app.css', 'editor.js']) h.update(fs.readFileSync(new URL('../dist/' + f, import.meta.url))); return h.digest('hex').slice(0, 10) } catch { return String(Date.now()) } })()
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const json = o => JSON.stringify(o).replace(/</g, '\\u003c')
@@ -9,7 +14,7 @@ const avatar = (p, extra = '') => `<span class="av${p.kind === 'agent' ? ' agent
 
 const layout = (title, body, { bodyClass = '', script = '' } = {}) => `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)} · UDS Werkzeuge</title><link rel="stylesheet" href="/static/app.css">
+<title>${esc(title)} · UDS Werkzeuge</title><link rel="stylesheet" href="/static/app.css?v=${V}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#7ddcbc"/><path d="M9 11h14M9 16h14M9 21h9" stroke="#191919" stroke-width="2.5" stroke-linecap="round"/></svg>')}">
 </head><body class="${bodyClass}">${body}${script}</body></html>`
 
@@ -112,5 +117,5 @@ export function home ({ me, docs, grants, people, ms, newKey, newLink }) {
 }
 
 export function editor ({ title, cfg }) {
-  return layout(title, '<div id="root" class="root"></div>', { bodyClass: 'full', script: `<script>window.WK=${json(cfg)}</script><script type="module" src="/static/editor.js"></script>` })
+  return layout(title, '<div id="root" class="root"></div>', { bodyClass: 'full', script: `<script>window.WK=${json(cfg)}</script><script type="module" src="/static/editor.js?v=${V}"></script>` })
 }
